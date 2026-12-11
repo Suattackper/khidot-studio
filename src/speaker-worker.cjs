@@ -4,7 +4,7 @@ const port = process.parentPort;
 if (!port) throw new Error('Speaker worker must run as an Electron utility process.');
 
 port.on('message', event => {
-  const { wav, models } = event.data || {};
+  const { wav, models, expectedSpeakers = 0 } = event.data || {};
   try {
     const audio = sherpa.readWave(wav);
     if (audio.sampleRate !== 16000) {
@@ -13,9 +13,9 @@ port.on('message', event => {
     const diarizer = new sherpa.OfflineSpeakerDiarization({
       segmentation: { pyannote: { model: models.segmentation } },
       embedding: { model: models.embedding },
-      clustering: { numClusters: 0, threshold: 0.5 },
-      minDurationOn: 0.2,
-      minDurationOff: 0.25
+      clustering: { numClusters: Math.max(0, Math.min(12, Number(expectedSpeakers) || 0)), threshold: 0.4 },
+      minDurationOn: 0.12,
+      minDurationOff: 0.15
     });
     const turns = diarizer.process(audio.samples).map(turn => ({
       start: Number(turn.start),

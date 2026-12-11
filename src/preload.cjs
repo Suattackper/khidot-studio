@@ -4,7 +4,7 @@ contextBridge.exposeInMainWorld('studio', {
   saveKey: key => ipcRenderer.invoke('settings:set-key', key),
   saveOutputDir: dir => ipcRenderer.invoke('settings:set-output', dir),
   pickVideo: () => ipcRenderer.invoke('video:pick'),
-  previewVideo: input => ipcRenderer.invoke('video:preview', input),
+  previewVideo: options => ipcRenderer.invoke('video:preview', options),
   pickOutputDir: () => ipcRenderer.invoke('folder:choose-output'),
   transcribe: options => ipcRenderer.invoke('job:transcribe', options),
   runJob: options => ipcRenderer.invoke('job:run', options),

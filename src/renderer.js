@@ -2,6 +2,8 @@ const $ = id => document.getElementById(id);
 let busy = false;
 const dialog = $('settingsDialog');
 let previewGeneration = 0;
+let previewTimer;
+let currentPreviewInput = '';
 
 function updateSubtitlePreview() {
   const text = $('subtitlePreviewText');
@@ -15,6 +17,10 @@ function updateSubtitlePreview() {
   $('subtitleVerticalValue').textContent = `${vertical}%`;
   text.style.top = 'auto';
   text.style.bottom = `${vertical}%`;
+  if (currentPreviewInput && currentPreviewInput === $('source').value.trim()) {
+    clearTimeout(previewTimer);
+    previewTimer = setTimeout(() => loadVideoPreview(currentPreviewInput), 280);
+  }
 }
 
 function moveSubtitleToPointer(clientY) {
@@ -25,39 +31,57 @@ function moveSubtitleToPointer(clientY) {
   updateSubtitlePreview();
 }
 
-async function loadVideoPreview(input) {
+async function loadVideoPreview(input, sourceChanged = false) {
   const generation = ++previewGeneration;
   const image = $('previewImage');
   const placeholder = $('previewPlaceholder');
-  image.classList.add('hidden');
-  image.removeAttribute('src');
-  placeholder.classList.remove('hidden');
-  if (!String(input || '').trim()) {
+  currentPreviewInput = String(input || '').trim();
+  if (sourceChanged) {
+    image.classList.add('hidden');
+    image.removeAttribute('src');
+    placeholder.classList.remove('hidden');
+    $('subtitlePreviewText').classList.remove('hidden');
+  }
+  if (!currentPreviewInput) {
     $('previewStatus').textContent = 'Chọn video để hiện một khung hình mẫu';
-    updateSubtitlePreview();
+    image.classList.add('hidden');
+    placeholder.classList.remove('hidden');
+    $('subtitlePreviewText').classList.remove('hidden');
     return;
   }
-  $('previewStatus').textContent = 'Đang lấy khung hình từ video…';
+  $('previewStatus').textContent = 'Đang render khung hình và phụ đề…';
   try {
-    const preview = await window.studio.previewVideo(input);
+    const preview = await window.studio.previewVideo({
+      input: currentPreviewInput,
+      sample: $('subtitleSample').value,
+      subtitleSize: Number($('subtitleSize').value),
+      subtitleColor: $('subtitleColor').value,
+      subtitleVertical: Number($('subtitleVertical').value)
+    });
     if (generation !== previewGeneration) return;
     if (!preview.image) {
       $('previewStatus').textContent = preview.message;
-      updateSubtitlePreview();
+      image.classList.add('hidden');
+      placeholder.classList.remove('hidden');
+      $('subtitlePreviewText').classList.remove('hidden');
       return;
     }
     image.src = preview.image;
     image.classList.remove('hidden');
     placeholder.classList.add('hidden');
+    $('subtitlePreviewText').classList.add('hidden');
     const width = Number(preview.width) || 1280, height = Number(preview.height) || 720;
     $('subtitlePreviewFrame').style.aspectRatio = `${width} / ${height}`;
     $('subtitlePreviewFrame').dataset.width = width;
     $('previewStatus').textContent = `${preview.message} · ${width} × ${height}`;
-    updateSubtitlePreview();
   } catch (error) {
     if (generation !== previewGeneration) return;
     $('previewStatus').textContent = error.message || 'Không tạo được khung hình xem trước.';
-    updateSubtitlePreview();
+    if (sourceChanged) {
+      image.classList.add('hidden');
+      placeholder.classList.remove('hidden');
+      $('subtitlePreviewText').classList.remove('hidden');
+    }
   }
 }
 
@@ -67,26 +91,26 @@ $('subtitleSize').oninput = () => { $('subtitleSizeValue').textContent = `${$('s
 $('subtitleColor').oninput = updateSubtitlePreview;
 $('subtitleVertical').oninput = updateSubtitlePreview;
 $('subtitleSample').oninput = updateSubtitlePreview;
-$('subtitlePreviewText').onpointerdown = event => {
+$('subtitlePreviewFrame').onpointerdown = event => {
   if (event.button !== 0) return;
   event.preventDefault();
-  $('subtitlePreviewText').setPointerCapture(event.pointerId);
+  $('subtitlePreviewFrame').setPointerCapture(event.pointerId);
   moveSubtitleToPointer(event.clientY);
 };
-$('subtitlePreviewText').onpointermove = event => {
-  if ($('subtitlePreviewText').hasPointerCapture(event.pointerId)) moveSubtitleToPointer(event.clientY);
+$('subtitlePreviewFrame').onpointermove = event => {
+  if ($('subtitlePreviewFrame').hasPointerCapture(event.pointerId)) moveSubtitleToPointer(event.clientY);
 };
-$('subtitlePreviewText').onpointerup = event => {
-  if ($('subtitlePreviewText').hasPointerCapture(event.pointerId)) $('subtitlePreviewText').releasePointerCapture(event.pointerId);
+$('subtitlePreviewFrame').onpointerup = event => {
+  if ($('subtitlePreviewFrame').hasPointerCapture(event.pointerId)) $('subtitlePreviewFrame').releasePointerCapture(event.pointerId);
 };
-$('subtitlePreviewText').onpointercancel = event => {
-  if ($('subtitlePreviewText').hasPointerCapture(event.pointerId)) $('subtitlePreviewText').releasePointerCapture(event.pointerId);
+$('subtitlePreviewFrame').onpointercancel = event => {
+  if ($('subtitlePreviewFrame').hasPointerCapture(event.pointerId)) $('subtitlePreviewFrame').releasePointerCapture(event.pointerId);
 };
 updateSubtitlePreview();
-$('source').onchange = () => loadVideoPreview($('source').value);
+$('source').onchange = () => loadVideoPreview($('source').value, true);
 $('browse').onclick = async () => {
   const file = await window.studio.pickVideo();
-  if (file) { $('source').value = file; $('fileHint').textContent = file; loadVideoPreview(file); }
+  if (file) { $('source').value = file; $('fileHint').textContent = file; loadVideoPreview(file, true); }
 };
 $('chooseOutput').onclick = async () => {
   try {
@@ -166,14 +190,19 @@ $('start').onclick = async () => {
       speechSpeed: Number($('speechSpeed').value),
       subtitleSize: Number($('subtitleSize').value),
       subtitleColor: $('subtitleColor').value,
-      subtitleVertical: Number($('subtitleVertical').value)
+      subtitleVertical: Number($('subtitleVertical').value),
+      expectedSpeakers: Number($('speakerCount').value)
     });
     $('result').classList.remove('hidden');
-    const label = document.createElement('b'); label.textContent = result.output;
+    const heading = document.createElement('b'); heading.textContent = 'Video đã xuất — xem thử tại đây';
+    const pathLabel = document.createElement('div'); pathLabel.className = 'result-path'; pathLabel.textContent = result.output;
     const open = document.createElement('button'); open.className = 'secondary'; open.textContent = 'Mở thư mục';
     open.onclick = () => window.studio.openFolder(result.folder);
-    $('result').replaceChildren('Video đã xuất: ', label, open);
+    const video = document.createElement('video'); video.className = 'result-player';
+    video.controls = true; video.playsInline = true; video.preload = 'metadata'; video.src = result.playbackUrl;
+    $('result').replaceChildren(heading, pathLabel, open, video);
     $('status').textContent = 'Hoàn tất';
+    $('result').scrollIntoView({ behavior: 'smooth', block: 'center' });
   } catch (err) {
     $('error').textContent = err.message || String(err);
     $('error').classList.remove('hidden');

@@ -5,11 +5,13 @@ const { createWriteStream } = require('node:fs');
 const { pipeline } = require('node:stream/promises');
 const { Readable } = require('node:stream');
 const { spawn } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
 
 let win;
 let asr;
 let active = false;
 let currentJob;
+const previewFrames = new Map();
 const userData = app.getPath('userData');
 const keyFile = path.join(userData, 'api-key.bin');
 const settingsFile = path.join(userData, 'settings.json');
@@ -81,6 +83,60 @@ function decodeApiKey() {
   } catch { return ''; }
 }
 
+function getSubtitleStyle(options, videoHeight) {
+  const subtitleSize = Math.max(18, Math.min(44, Number(options.subtitleSize) || 26));
+  const subtitleColor = /^#[0-9a-f]{6}$/i.test(options.subtitleColor || '') ? options.subtitleColor : '#ffffff';
+  const verticalInput = Number(options.subtitleVertical);
+  const subtitleVertical = Number.isFinite(verticalInput) ? Math.max(0, Math.min(90, verticalInput)) : 4;
+  const colorHex = subtitleColor.slice(1);
+  const assColor = `&H00${colorHex.slice(4,6)}${colorHex.slice(2,4)}${colorHex.slice(0,2)}&`;
+  const margin = Math.round(videoHeight * subtitleVertical / 100);
+  return { subtitleSize, subtitleColor, subtitleVertical, forceStyle: `FontName=Arial,FontSize=${subtitleSize},PrimaryColour=${assColor},Outline=2,Shadow=1,MarginV=${margin},Alignment=2` };
+}
+
+function escapeFilterPath(value) {
+  return value.replace(/\\/g, '/').replace(/:/g, '\\:').replace(/'/g, "\\'");
+}
+
+async function renderSubtitlePreview(options = {}) {
+  const source = String(options.input || '').trim();
+  if (!source || /^https?:\/\//i.test(source)) return { image: '', message: 'Chọn file video trên máy để xem khung hình mẫu.' };
+  if (!path.isAbsolute(source)) throw new Error('Chọn file video hoặc nhập đường dẫn đầy đủ để xem trước.');
+  const sourceStat = await fs.stat(source).catch(() => null);
+  if (!sourceStat?.isFile()) throw new Error('Không tìm thấy file video để xem trước.');
+  const dimensions = await getVideoDimensions(source);
+  const cacheKey = `${source.toLowerCase()}|${sourceStat.size}|${sourceStat.mtimeMs}`;
+  let frame = previewFrames.get(cacheKey);
+  if (!frame || !(await fs.stat(frame).catch(() => null))) {
+    await fs.mkdir(userData, { recursive: true });
+    frame = path.join(userData, `preview-source-${Date.now()}-${Math.random().toString(36).slice(2)}.jpg`);
+    await run(getFfmpeg(), ['-y','-ss','0.5','-i',source,'-frames:v','1','-q:v','3',frame]);
+    previewFrames.set(cacheKey, frame);
+    if (previewFrames.size > 3) {
+      const [oldKey, oldFrame] = previewFrames.entries().next().value;
+      previewFrames.delete(oldKey);
+      await fs.rm(oldFrame, { force: true }).catch(() => {});
+    }
+  }
+
+  const sequence = ++renderSubtitlePreview.sequence;
+  const srt = path.join(userData, `subtitle-preview-${sequence}.srt`);
+  const output = path.join(userData, `subtitle-preview-${sequence}.jpg`);
+  const sample = String(options.sample || 'Phụ đề mẫu sẽ hiển thị như thế này').replace(/-->/g, '—>').slice(0, 500);
+  const style = getSubtitleStyle(options, dimensions.height);
+  await fs.writeFile(srt, `1\n00:00:00,000 --> 00:01:00,000\n${sample}\n`, 'utf8');
+  try {
+    const subtitlePath = escapeFilterPath(srt);
+    const filter = `subtitles='${subtitlePath}':force_style='${style.forceStyle}',scale=1280:-2`;
+    await run(getFfmpeg(), ['-y','-i',frame,'-vf',filter,'-frames:v','1','-q:v','3',output]);
+    const image = `data:image/jpeg;base64,${(await fs.readFile(output)).toString('base64')}`;
+    return { image, ...dimensions, message: 'Preview render cùng kiểu phụ đề của video xuất.' };
+  } finally {
+    await Promise.all([fs.rm(srt, { force: true }), fs.rm(output, { force: true })]);
+  }
+}
+renderSubtitlePreview.sequence = 0;
+
 ipcMain.handle('settings:get', async () => ({ configured: Boolean(decodeApiKey()), outputDir: (await readAppSettings()).outputDir || DEFAULT_OUTPUT_DIR, baseUrl: 'https://api.shopdonk.com/v1', model: 'gpt-6-luna' }));
 ipcMain.handle('settings:set-output', async (_e, outputDir) => {
   const value = String(outputDir || '').trim();
@@ -102,19 +158,7 @@ ipcMain.handle('video:pick', async () => {
   const result = await dialog.showOpenDialog(win, { properties: ['openFile'], filters: [{ name: 'Video', extensions: ['mp4','mov','mkv','webm','avi'] }] });
   return result.canceled ? null : result.filePaths[0];
 });
-ipcMain.handle('video:preview', async (_e, input) => {
-  const source = String(input || '').trim();
-  if (!source || /^https?:\/\//i.test(source)) return { image: '', message: 'Chọn file video trên máy để xem khung hình mẫu.' };
-  if (!path.isAbsolute(source)) throw new Error('Chọn file video hoặc nhập đường dẫn đầy đủ để xem trước.');
-  if (!(await fs.stat(source).catch(() => null))) throw new Error('Không tìm thấy file video để xem trước.');
-  const previewPath = path.join(userData, `preview-${Date.now()}.jpg`);
-  try {
-    await run(getFfmpeg(), ['-y','-ss','0.5','-i',source,'-frames:v','1','-vf','scale=1280:-2','-q:v','5',previewPath]);
-    const image = `data:image/jpeg;base64,${(await fs.readFile(previewPath)).toString('base64')}`;
-    const dimensions = await getVideoDimensions(source);
-    return { image, ...dimensions, message: 'Khung hình mẫu từ video nguồn.' };
-  } finally { await fs.rm(previewPath, { force: true }); }
-});
+ipcMain.handle('video:preview', async (_e, options) => renderSubtitlePreview(options));
 ipcMain.handle('folder:choose-output', async () => {
   const current = await readAppSettings();
   const result = await dialog.showOpenDialog(win, { properties: ['openDirectory', 'createDirectory'], defaultPath: current.outputDir || DEFAULT_OUTPUT_DIR, title: 'Chọn thư mục lưu video' });
@@ -231,10 +275,13 @@ function groupSpeakerWords(marked) {
   return grouped.map((segment, id) => ({ ...segment, id, source: segment.source.trim(), translated: '' }));
 }
 
-async function assignSpeakers(wav, words) {
+async function assignSpeakers(wav, words, expectedSpeakers = 0) {
   const models = await ensureDiarizationModels();
   emitProgress('asr', 'Đang phân biệt người nói cục bộ.', 41);
-  const turns = await runDiarizationWorker(wav, models);
+  const turns = await runDiarizationWorker(wav, models, expectedSpeakers);
+  if (!turns.length) throw new Error('Mô hình không tìm thấy lượt lời thoại nào.');
+  const turnSpeakers = new Set(turns.map(turn => Number(turn.speaker)).filter(Number.isFinite));
+  emitProgress('asr', `Nhận diện được ${turnSpeakers.size} người nói qua ${turns.length} lượt thoại.`, 42);
   const ids = new Map();
   const speakerFor = segment => {
     let selected = null, bestOverlap = 0;
@@ -249,7 +296,7 @@ async function assignSpeakers(wav, words) {
   return groupSpeakerWords(words.map(word => ({ ...word, speakerId: speakerFor(word) })));
 }
 
-function runDiarizationWorker(wav, models) {
+function runDiarizationWorker(wav, models, expectedSpeakers = 0) {
   return new Promise((resolve, reject) => {
     const worker = utilityProcess.fork(path.join(__dirname, 'speaker-worker.cjs'), [], {
       serviceName: 'KhiDot speaker detection',
@@ -273,8 +320,83 @@ function runDiarizationWorker(wav, models) {
     });
     worker.on('error', (type, location) => finish(new Error(`Không khởi động được tiến trình nhận diện người nói: ${type} ${location || ''}`)));
     worker.stderr?.on('data', data => console.warn('[speaker-worker]', data.toString().trim()));
-    worker.postMessage({ wav, models });
+    worker.postMessage({ wav, models, expectedSpeakers });
   });
+}
+
+async function ensureSourceSeparationModel() {
+  const modelDir = path.join(userData, 'models', 'source-separation');
+  const model = path.join(modelDir, 'UVR_MDXNET_9482.onnx');
+  const existing = await fs.stat(model).catch(() => null);
+  if (!existing || existing.size < 5 * 1024 * 1024) {
+    emitProgress('mux', 'Lần đầu: tải model tách giọng khỏi nhạc (chạy cục bộ).', 70);
+    const partial = `${model}.download`;
+    await fs.rm(partial, { force: true });
+    await downloadFile('https://github.com/k2-fsa/sherpa-onnx/releases/download/source-separation-models/UVR_MDXNET_9482.onnx', partial);
+    await fs.rename(partial, model);
+  }
+  return model;
+}
+
+function runSourceSeparationWorker(chunks, model) {
+  return new Promise((resolve, reject) => {
+    const worker = utilityProcess.fork(path.join(__dirname, 'audio-worker.cjs'), [], {
+      serviceName: 'KhiDot audio separation',
+      stdio: 'pipe'
+    });
+    let settled = false;
+    const finish = (error, value) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      worker.kill();
+      error ? reject(error) : resolve(value);
+    };
+    const timeout = setTimeout(() => finish(new Error('Tách giọng và nhạc quá thời gian chờ.')), 60 * 60 * 1000);
+    worker.on('message', message => {
+      if (message?.type === 'progress') {
+        const percent = Math.round(72 + 7 * (message.index / Math.max(1, message.total)));
+        emitProgress('mux', `Đang giữ nhạc/hiệu ứng và tách giọng gốc (${message.index}/${message.total}).`, percent);
+      } else if (message?.type === 'result') finish(null, message.outputs || []);
+      else if (message?.type === 'error') finish(new Error(message.message || 'Tách nguồn audio bị lỗi.'));
+    });
+    worker.on('exit', code => {
+      if (!settled) finish(new Error(`Tiến trình tách audio dừng bất thường (mã ${code}).`));
+    });
+    worker.on('error', (type, location) => finish(new Error(`Không khởi động được tiến trình tách audio: ${type} ${location || ''}`)));
+    worker.stderr?.on('data', data => console.warn('[audio-worker]', data.toString().trim()));
+    worker.postMessage({ chunks, model });
+  });
+}
+
+function concatFilePath(value) {
+  return String(value).replace(/\\/g, '/').replace(/'/g, "'\\''");
+}
+
+async function createAccompaniment(job) {
+  const { stdout } = await run(getFfprobe(), ['-v','error','-select_streams','a:0','-show_entries','stream=index','-of','csv=p=0',job.source]);
+  if (!stdout.trim()) return null;
+
+  const model = await ensureSourceSeparationModel();
+  const workDir = path.join(job.jobDir, 'audio-separation-work');
+  await fs.mkdir(workDir, { recursive: true });
+  const chunkPattern = path.join(workDir, 'source-%04d.wav');
+  const ffmpeg = getFfmpeg();
+  try {
+    await run(ffmpeg, ['-y','-i',job.source,'-vn','-ac','2','-ar','44100','-c:a','pcm_s16le','-f','segment','-segment_time','30','-reset_timestamps','1',chunkPattern]);
+    const chunks = (await fs.readdir(workDir)).filter(name => /^source-\d+\.wav$/i.test(name)).sort().map(name => path.join(workDir, name));
+    if (!chunks.length) throw new Error('Không tách được audio stereo từ video nguồn.');
+    const outputs = await runSourceSeparationWorker(chunks, model);
+    if (outputs.length !== chunks.length) throw new Error('Model trả thiếu các đoạn nhạc nền.');
+    const list = path.join(workDir, 'accompaniment.ffconcat');
+    const contents = outputs.map(filename => `file '${concatFilePath(filename)}'`).join('\n');
+    await fs.writeFile(list, `ffconcat version 1.0\n${contents}\n`, 'utf8');
+    const accompaniment = path.join(job.jobDir, 'background-accompaniment.wav');
+    await run(ffmpeg, ['-y','-f','concat','-safe','0','-i',list,'-c:a','pcm_s16le',accompaniment]);
+    return accompaniment;
+  } finally {
+    await fs.rm(workDir, { recursive: true, force: true }).catch(() => {});
+  }
 }
 
 async function translateSegments(segments, targetLanguage) {
@@ -400,7 +522,7 @@ async function prepareTranscript(options) {
   if (!segments.length) throw new Error('Không tìm thấy lời nói trong video.');
   let speakerWarning = '';
   try {
-    segments = await assignSpeakers(wav, segments);
+    segments = await assignSpeakers(wav, segments, options.expectedSpeakers);
   } catch (error) {
     console.error('Speaker diarization failed:', error);
     segments = groupSpeakerWords(segments.map(segment => ({ ...segment, speakerId: 0 })));
@@ -409,7 +531,7 @@ async function prepareTranscript(options) {
   const speakerCount = new Set(segments.map(segment => segment.speakerId)).size;
   emitProgress('asr', `Đã nhận diện ${segments.length} đoạn, ${speakerCount} người nói${speakerWarning}.`, 43);
   await fs.writeFile(path.join(jobDir, 'transcript-source.json'), JSON.stringify(segments, null, 2), 'utf8');
-  currentJob = { source, wav, jobDir, duration, target, segments };
+  currentJob = { source, wav, jobDir, duration, target, segments, expectedSpeakers: Number(options.expectedSpeakers) || 0 };
   return { segments, folder:jobDir, duration };
 }
 
@@ -422,21 +544,16 @@ async function exportVideo(job, payload, requestedLocale, requestedOptions = {})
   emitProgress('tts', `Tạo giọng ${target} offline${/^vi[-_]vn$/i.test(requestedLocale || job.locale || '') ? ' theo từng người nói' : ''}.`, 62);
   const locale = requestedLocale || job.locale || ({ Vietnamese:'vi-VN', English:'en-US', Japanese:'ja-JP', Korean:'ko-KR', French:'fr-FR', Spanish:'es-ES', Chinese:'zh-CN', German:'de-DE' }[target] || 'vi-VN');
   await synthesizeWindowsVoice(translated, job.jobDir, locale);
-  emitProgress('mux', 'Thay tiếng thoại gốc bằng giọng dịch, giữ âm thanh nền ngoài khoảng thoại và đốt phụ đề.', 82);
+  emitProgress('mux', 'Tách lời gốc ra khỏi nhạc/hiệu ứng để ghép giọng dịch.', 70);
+  const accompaniment = await createAccompaniment(job);
   const out = path.join(job.jobDir, 'dubbed.mp4');
   const args = ['-y','-i',job.source];
+  if (accompaniment) args.push('-i', accompaniment);
   for (const s of translated) args.push('-i', path.join(job.jobDir, `voice-${s.id}.wav`));
   const options = { ...(job.exportOptions || {}), ...requestedOptions };
   const speed = Math.max(0.7, Math.min(1.2, Number(options.speechSpeed) || 0.85));
-  const subtitleSize = Math.max(18, Math.min(44, Number(options.subtitleSize) || 26));
-  const subtitleColor = /^#[0-9a-f]{6}$/i.test(options.subtitleColor || '') ? options.subtitleColor : '#ffffff';
-  const verticalInput = Number(options.subtitleVertical);
-  const subtitleVertical = Number.isFinite(verticalInput) ? Math.max(0, Math.min(90, verticalInput)) : 4;
-  const colorHex = subtitleColor.slice(1);
-  const assColor = `&H00${colorHex.slice(4,6)}${colorHex.slice(2,4)}${colorHex.slice(0,2)}&`;
   const { height: videoHeight } = await getVideoDimensions(job.source);
-  const subtitleMargin = Math.round(videoHeight * subtitleVertical / 100);
-  const subtitleAlignment = 2;
+  const subtitleStyle = getSubtitleStyle(options, videoHeight);
   const speechRanges = [];
   for (const segment of translated) {
     const start = Math.max(0, segment.start - 0.18), end = Math.max(start + 0.1, segment.end + 0.22);
@@ -444,20 +561,27 @@ async function exportVideo(job, payload, requestedLocale, requestedOptions = {})
     if (last && start <= last[1] + 0.08) last[1] = Math.max(last[1], end);
     else speechRanges.push([start, end]);
   }
-  let originalFilter = '[0:a]volume=0.3';
-  for (const [start, end] of speechRanges) originalFilter += `,volume=0:enable='between(t,${start.toFixed(3)},${end.toFixed(3)})'`;
-  const filters = [`${originalFilter}[original]`];
-  translated.forEach((s, i) => filters.push(`[${i+1}:a]atempo=${speed.toFixed(2)},adelay=${Math.round(s.start*1000)}|${Math.round(s.start*1000)},volume=1.15[v${i}]`));
+  const speaking = speechRanges.length ? `gt(${speechRanges.map(([start,end]) => `between(t,${start.toFixed(3)},${end.toFixed(3)})`).join('+')},0)` : '0';
+  const filters = [];
+  const mixLabels = [];
+  if (accompaniment) {
+    filters.push(`[0:a]volume='if(${speaking},0,1)'[original]`);
+    filters.push(`[1:a]volume='if(${speaking},0.58,0)'[background]`);
+    mixLabels.push('[original]', '[background]');
+  }
+  const voiceInputStart = accompaniment ? 2 : 1;
+  translated.forEach((s, i) => filters.push(`[${voiceInputStart+i}:a]atempo=${speed.toFixed(2)},adelay=${Math.round(s.start*1000)}|${Math.round(s.start*1000)},volume=1.15[v${i}]`));
   const voiceLabels = translated.map((_,i) => `[v${i}]`).join('');
   filters.push(`${voiceLabels}amix=inputs=${translated.length}:normalize=0[voices]`);
-  filters.push('[original][voices]amix=inputs=2:duration=first:normalize=0[mix]');
-  const subEscaped = transcriptPath.replace(/\\/g,'/').replace(':','\\:').replace(/'/g,"\\'");
-  filters.push(`[0:v]subtitles='${subEscaped}':force_style='FontName=Arial,FontSize=${subtitleSize},PrimaryColour=${assColor},Outline=2,Shadow=1,MarginV=${subtitleMargin},Alignment=${subtitleAlignment}'[vout]`);
+  mixLabels.push('[voices]');
+  filters.push(`${mixLabels.join('')}amix=inputs=${mixLabels.length}:duration=longest:normalize=0,alimiter=limit=0.95[mix]`);
+  const subEscaped = escapeFilterPath(transcriptPath);
+  filters.push(`[0:v]subtitles='${subEscaped}':force_style='${subtitleStyle.forceStyle}'[vout]`);
   args.push('-filter_complex', filters.join(';'), '-map','[vout]','-map','[mix]','-c:v','libx264','-preset','veryfast','-crf','23','-c:a','aac','-b:a','192k','-shortest',out);
   const ffmpeg = getFfmpeg();
   await run(ffmpeg, args);
   emitProgress('done', 'Hoàn tất video lồng tiếng.', 100);
-  return { output: out, subtitles: transcriptPath, folder: job.jobDir, segments: translated.length, sourceLanguage: 'auto-detected' };
+  return { output: out, playbackUrl: pathToFileURL(out).href, subtitles: transcriptPath, folder: job.jobDir, segments: translated.length, sourceLanguage: 'auto-detected' };
 }
 
 app.whenReady().then(createWindow);
