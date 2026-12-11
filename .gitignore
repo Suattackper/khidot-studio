@@ -1,0 +1,23 @@
+# Dependencies and generated application builds
+node_modules/
+dist/
+release/
+
+# Local videos, jobs, transcripts, audio and exports
+Videos/
+job-*/
+*.log
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+api-key.bin
+settings.local.json
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/

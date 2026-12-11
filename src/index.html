@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>KhiDot Dub Studio</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="editor.css">
+</head>
+<body>
+  <header><div class="brand"><div class="logo">KD</div><div><b>KhiDot Dub Studio</b><small>LOCAL VIDEO WORKFLOW</small></div></div><button id="settingsOpen" class="ghost">⚙ Cấu hình API</button></header>
+  <main>
+    <section class="intro"><div class="eyebrow">DEMO PIPELINE · WINDOWS</div><h1>Dịch và lồng tiếng video</h1><p>Nhận diện lời nói, dịch phụ đề, tạo voice-over cục bộ và xuất video có phụ đề.</p></section>
+    <section class="panel">
+      <div class="section-title"><span class="num">01</span><div><h2>Video nguồn</h2><p>File video trên máy hoặc URL tải trực tiếp</p></div></div>
+      <div class="source-row"><input id="source" placeholder="Chọn video hoặc dán URL trực tiếp…"><button id="browse" class="secondary">Chọn file</button></div>
+      <div id="fileHint" class="hint">Hỗ trợ MP4, MOV, MKV, WEBM, AVI. YouTube/TikTok chưa hỗ trợ trong bản demo.</div>
+    </section>
+    <section class="panel settings-grid">
+      <div class="section-title"><span class="num">02</span><div><h2>Ngôn ngữ & xuất</h2><p>Các bước AI tốn phí được giới hạn ở dịch văn bản</p></div></div>
+      <div class="controls"><label>Ngôn ngữ đích<select id="target"><option>Vietnamese</option><option>English</option><option>Japanese</option><option>Korean</option><option>French</option><option>Spanish</option><option>Chinese</option><option>German</option></select></label><label>Thư mục xuất<div class="output-row"><input id="outDir" readonly><button id="chooseOutput" class="secondary">Chọn thư mục</button></div><span id="outputHint" class="hint">Mặc định: E:\SatoSolution\khidot-studio\Videos\KhiDot Dub Studio</span></label></div>
+      <div class="tuning-controls">
+        <label>Tốc độ giọng lồng tiếng <span id="speedValue" class="control-value">0.85×</span><input id="speechSpeed" type="range" min="0.70" max="1.20" step="0.05" value="0.85"><small>Giảm tốc độ nếu bản dịch đọc nhanh hơn lời gốc.</small></label>
+        <label>Cỡ chữ phụ đề <span id="subtitleSizeValue" class="control-value">26 px</span><input id="subtitleSize" type="range" min="18" max="44" step="1" value="26"></label>
+        <label>Màu chữ phụ đề <input id="subtitleColor" type="color" value="#ffffff"></label>
+        <label>Vị trí dọc <span id="subtitleVerticalValue" class="control-value">4%</span><input id="subtitleVertical" type="range" min="0" max="90" step="1" value="4"><small>Giá trị cao hơn đưa phụ đề lên phía trên.</small></label>
+      </div>
+      <div class="hint">Tự phân biệt người nói và dùng giọng khác nhau cho từng người (khi lồng tiếng Việt). Tiếng gốc được tắt trong lúc có lời thoại.</div>
+      <div class="subtitle-preview-card">
+        <div class="preview-title"><b>Xem trước phụ đề</b><span id="previewStatus">Chọn video để hiện một khung hình mẫu</span></div>
+        <div id="subtitlePreviewFrame" class="subtitle-preview-frame">
+          <img id="previewImage" class="hidden" alt="Khung hình xem trước từ video">
+          <div id="previewPlaceholder">Khung hình video sẽ xuất hiện ở đây</div>
+          <div id="subtitlePreviewText">Phụ đề mẫu sẽ hiển thị như thế này</div>
+        </div>
+        <label class="preview-sample-label">Dòng chữ mẫu <input id="subtitleSample" value="Phụ đề mẫu sẽ hiển thị như thế này" maxlength="160"></label>
+        <div class="preview-instruction">Kéo dòng phụ đề trong khung xem trước hoặc chỉnh thanh <b>Vị trí dọc</b> để đặt chính xác hơn.</div>
+      </div>
+      <div class="privacy"><span>●</span> Video, audio, nhận diện và giọng đọc ở lại trên máy. Chỉ transcript gửi lên ShopDonk để dịch.</div>
+    </section>
+    <section id="transcriptPanel" class="panel transcript-panel hidden">
+      <div class="section-title"><span class="num">TXT</span><div><h2>Văn bản video</h2><p id="transcriptStatus">Lời gốc và bản dịch hiển thị tại đây</p></div></div>
+      <div class="transcript-columns"><span>Thời gian</span><span>Trích xuất</span><span>Bản dịch</span></div>
+      <div id="transcriptRows"></div>
+    </section>
+    <section class="panel process"><div class="section-title"><span class="num">03</span><div><h2>Quy trình</h2><p id="status">Sẵn sàng</p></div></div>
+      <div class="steps"><div data-stage="audio"><i>1</i><span>Tách audio</span></div><div data-stage="asr"><i>2</i><span>Nhận diện cục bộ</span></div><div data-stage="translate"><i>3</i><span>Dịch transcript</span></div><div data-stage="tts"><i>4</i><span>Tạo giọng offline</span></div><div data-stage="mux"><i>5</i><span>Ghép & xuất MP4</span></div></div>
+      <div class="progress"><div id="progressBar"></div></div><div class="progress-meta"><span id="progressText">Chưa chạy</span><span id="percent">0%</span></div>
+      <div id="error" class="error hidden"></div><div id="result" class="result hidden"></div>
+      <button id="start" class="primary">Chạy toàn bộ quy trình <span>→</span></button>
+    </section>
+    <p class="footnote">Lần đầu, Whisper, nhận diện người nói và voice tiếng Việt sẽ tự tải mô hình về máy; các bước này chạy cục bộ, không tính phí API. Sau đó app dùng lại cache. Mỗi lần chỉ cần bấm chạy một lần.</p>
+  </main>
+  <dialog id="settingsDialog"><form method="dialog" id="settingsForm"><div class="dialog-head"><div><div class="eyebrow">CÀI ĐẶT KẾT NỐI</div><h2>Dịch bằng API</h2></div><button class="ghost close" value="cancel">✕</button></div><p>API chỉ dùng cho transcript. Key được mã hóa trong kho cục bộ Windows.</p><label>ShopDonk API key<input id="apiKey" type="password" placeholder="sd_ai_…" autocomplete="off"></label><div class="api-meta">Endpoint <code>api.shopdonk.com/v1</code><br>Model <code>gpt-6-luna</code></div><div class="dialog-actions"><button type="button" id="clearKey" class="ghost">Xóa key đã lưu</button><button id="saveKey" class="primary small" value="default">Lưu key</button></div><div id="keyStatus" class="hint"></div></form></dialog>
+  <script src="renderer.js"></script>
+</body></html>
