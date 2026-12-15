@@ -1,16 +1,28 @@
 const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('studio', {
   getSettings: () => ipcRenderer.invoke('settings:get'),
+  savePreferences: preferences => ipcRenderer.invoke('settings:set-preferences', preferences),
+  selectAsrModel: modelId => ipcRenderer.invoke('settings:set-asr-model', modelId),
   saveKey: key => ipcRenderer.invoke('settings:set-key', key),
   saveOutputDir: dir => ipcRenderer.invoke('settings:set-output', dir),
   pickVideo: () => ipcRenderer.invoke('video:pick'),
+  getVideoDuration: input => ipcRenderer.invoke('video:duration', input),
   previewVideo: options => ipcRenderer.invoke('video:preview', options),
   pickOutputDir: () => ipcRenderer.invoke('folder:choose-output'),
   transcribe: options => ipcRenderer.invoke('job:transcribe', options),
   runJob: options => ipcRenderer.invoke('job:run', options),
+  submitReview: payload => ipcRenderer.invoke('job:review-submit', payload),
   translate: payload => ipcRenderer.invoke('job:translate', payload),
   exportVideo: payload => ipcRenderer.invoke('job:export', payload),
   openFolder: folder => ipcRenderer.invoke('folder:open', folder),
+  listModels: () => ipcRenderer.invoke('models:list'),
+  downloadModel: modelKey => ipcRenderer.invoke('models:download', modelKey),
+  downloadCoreModels: () => ipcRenderer.invoke('models:download-core'),
+  previewVoice: payload => ipcRenderer.invoke('models:preview-voice', payload),
+  getVoiceProfiles: () => ipcRenderer.invoke('models:voice-profiles'),
+  openModelsFolder: () => ipcRenderer.invoke('models:open-folder'),
+  openSettingsFolder: () => ipcRenderer.invoke('settings:open-folder'),
+  onModelProgress: callback => ipcRenderer.on('models:progress', (_event, value) => callback(value)),
   onProgress: callback => ipcRenderer.on('job:progress', (_event, value) => callback(value)),
   onSegments: callback => ipcRenderer.on('job:segments', (_event, value) => callback(value))
 });

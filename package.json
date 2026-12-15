@@ -4,8 +4,9 @@
   "description": "Local-first video translation and dubbing demo for Windows",
   "main": "src/main.cjs",
   "scripts": {
-    "start": "electron .",
-    "dist": "electron-builder --win --dir"
+    "start": "electron --disable-gpu --no-sandbox .",
+    "dist": "electron-builder --win --dir && node scripts/prepare-windows-launcher.cjs",
+    "test": "node --test"
   },
   "dependencies": {
     "@huggingface/transformers": "^3.7.2",
@@ -23,13 +24,14 @@
     "npmRebuild": false,
     "files": [
       "src/**/*",
+      "assets/khidot.ico",
       "package.json",
       "!node_modules/ffmpeg-static/**",
       "!node_modules/ffprobe-static/**",
       "!node_modules/onnxruntime-node/bin/napi-v3/win32/arm64/**"
     ],
     "asarUnpack": [
-      "node_modules/sherpa-onnx-win-x64/**"
+    "node_modules/sherpa-onnx-win-x64/**"
     ],
     "extraResources": [
       {
@@ -42,6 +44,7 @@
       }
     ],
     "win": {
+      "icon": "assets/khidot.ico",
       "target": [
         "portable"
       ],

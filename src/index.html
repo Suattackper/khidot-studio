@@ -4,51 +4,126 @@
   <meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>KhiDot Dub Studio</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="editor.css">
 </head>
-<body>
-  <header><div class="brand"><div class="logo">KD</div><div><b>KhiDot Dub Studio</b><small>LOCAL VIDEO WORKFLOW</small></div></div><button id="settingsOpen" class="ghost">⚙ Cấu hình API</button></header>
-  <main>
-    <section class="intro"><div class="eyebrow">DEMO PIPELINE · WINDOWS</div><h1>Dịch và lồng tiếng video</h1><p>Nhận diện lời nói, dịch phụ đề, tạo voice-over cục bộ và xuất video có phụ đề.</p></section>
-    <section class="panel">
-      <div class="section-title"><span class="num">01</span><div><h2>Video nguồn</h2><p>File video trên máy hoặc URL tải trực tiếp</p></div></div>
-      <div class="source-row"><input id="source" placeholder="Chọn video hoặc dán URL trực tiếp…"><button id="browse" class="secondary">Chọn file</button></div>
-      <div id="fileHint" class="hint">Hỗ trợ MP4, MOV, MKV, WEBM, AVI. YouTube/TikTok chưa hỗ trợ trong bản demo.</div>
-    </section>
-    <section class="panel settings-grid">
-      <div class="section-title"><span class="num">02</span><div><h2>Ngôn ngữ & xuất</h2><p>Các bước AI tốn phí được giới hạn ở dịch văn bản</p></div></div>
-      <div class="controls"><label>Ngôn ngữ đích<select id="target"><option>Vietnamese</option><option>English</option><option>Japanese</option><option>Korean</option><option>French</option><option>Spanish</option><option>Chinese</option><option>German</option></select></label><label>Thư mục xuất<div class="output-row"><input id="outDir" readonly><button id="chooseOutput" class="secondary">Chọn thư mục</button></div><span id="outputHint" class="hint">Mặc định: E:\SatoSolution\khidot-studio\Videos\KhiDot Dub Studio</span></label></div>
-      <div class="tuning-controls">
-        <label>Tốc độ giọng lồng tiếng <span id="speedValue" class="control-value">0.85×</span><input id="speechSpeed" type="range" min="0.70" max="1.20" step="0.05" value="0.85"><small>Giảm tốc độ nếu bản dịch đọc nhanh hơn lời gốc.</small></label>
-        <label>Số người nói <select id="speakerCount"><option value="0">Tự nhận diện</option><option value="2">2 người</option><option value="3">3 người</option><option value="4">4 người</option><option value="5">5 người</option><option value="6">6 người</option><option value="8">8 người</option></select><small>Chọn số gần đúng nếu biết trước để tách giọng tốt hơn.</small></label>
-        <label>Cỡ chữ phụ đề <span id="subtitleSizeValue" class="control-value">26 px</span><input id="subtitleSize" type="range" min="18" max="44" step="1" value="26"></label>
-        <label>Màu chữ phụ đề <input id="subtitleColor" type="color" value="#ffffff"></label>
-        <label>Vị trí dọc <span id="subtitleVerticalValue" class="control-value">4%</span><input id="subtitleVertical" type="range" min="0" max="90" step="1" value="4"><small>Giá trị cao hơn đưa phụ đề lên phía trên.</small></label>
-      </div>
-      <div class="hint">Tự nhận diện nhiều người nói (có thể chỉ định số lượng). Khi lồng tiếng, app tách giọng gốc để thay bằng giọng dịch và giữ nhạc nền/hiệu ứng.</div>
-      <div class="subtitle-preview-card">
-        <div class="preview-title"><b>Xem trước phụ đề</b><span id="previewStatus">Chọn video để hiện một khung hình mẫu</span></div>
-        <div id="subtitlePreviewFrame" class="subtitle-preview-frame" title="Kéo dọc để đổi vị trí phụ đề">
-          <img id="previewImage" class="hidden" alt="Khung hình xem trước từ video">
-          <div id="previewPlaceholder">Khung hình video sẽ xuất hiện ở đây</div>
-          <div id="subtitlePreviewText">Phụ đề mẫu sẽ hiển thị như thế này</div>
-        </div>
-        <label class="preview-sample-label">Dòng chữ mẫu <input id="subtitleSample" value="Phụ đề mẫu sẽ hiển thị như thế này" maxlength="160"></label>
-        <div class="preview-instruction">Preview được render bằng cùng kiểu phụ đề với video xuất. Kéo lên/xuống ngay trong khung hoặc chỉnh thanh <b>Vị trí dọc</b>.</div>
-      </div>
-      <div class="privacy"><span>●</span> Video, audio, nhận diện và giọng đọc ở lại trên máy. Chỉ transcript gửi lên ShopDonk để dịch.</div>
-    </section>
-    <section id="transcriptPanel" class="panel transcript-panel hidden">
-      <div class="section-title"><span class="num">TXT</span><div><h2>Văn bản video</h2><p id="transcriptStatus">Lời gốc và bản dịch hiển thị tại đây</p></div></div>
-      <div class="transcript-columns"><span>Thời gian</span><span>Trích xuất</span><span>Bản dịch</span></div>
-      <div id="transcriptRows"></div>
-    </section>
-    <section class="panel process"><div class="section-title"><span class="num">03</span><div><h2>Quy trình</h2><p id="status">Sẵn sàng</p></div></div>
-      <div class="steps"><div data-stage="audio"><i>1</i><span>Tách audio</span></div><div data-stage="asr"><i>2</i><span>Nhận diện cục bộ</span></div><div data-stage="translate"><i>3</i><span>Dịch transcript</span></div><div data-stage="tts"><i>4</i><span>Tạo giọng offline</span></div><div data-stage="mux"><i>5</i><span>Ghép & xuất MP4</span></div></div>
-      <div class="progress"><div id="progressBar"></div></div><div class="progress-meta"><span id="progressText">Chưa chạy</span><span id="percent">0%</span></div>
-      <div id="error" class="error hidden"></div><div id="result" class="result hidden"></div>
-      <button id="start" class="primary">Chạy toàn bộ quy trình <span>→</span></button>
-    </section>
-    <p class="footnote">Whisper, nhận diện người nói, tách giọng/nhạc và voice tiếng Việt chạy cục bộ, không tính API. Mô hình được tải một lần rồi lưu cache. Sau khi xuất, video hiện ngay tại đây để xem thử.</p>
-  </main>
-  <dialog id="settingsDialog"><form method="dialog" id="settingsForm"><div class="dialog-head"><div><div class="eyebrow">CÀI ĐẶT KẾT NỐI</div><h2>Dịch bằng API</h2></div><button class="ghost close" value="cancel">✕</button></div><p>API chỉ dùng cho transcript. Key được mã hóa trong kho cục bộ Windows.</p><label>ShopDonk API key<input id="apiKey" type="password" placeholder="sd_ai_…" autocomplete="off"></label><div class="api-meta">Endpoint <code>api.shopdonk.com/v1</code><br>Model <code>gpt-6-luna</code></div><div class="dialog-actions"><button type="button" id="clearKey" class="ghost">Xóa key đã lưu</button><button id="saveKey" class="primary small" value="default">Lưu key</button></div><div id="keyStatus" class="hint"></div></form></dialog>
+<body data-theme="dark" data-accent="lime" data-density="comfortable">
+  <header class="topbar">
+    <div class="brand"><div class="logo"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M9 17a8 8 0 0 1 8-8h30a8 8 0 0 1 8 8v22a8 8 0 0 1-8 8H29L16 57V47a8 8 0 0 1-7-8z" fill="currentColor"/><path d="M27 21v15l13-7.5z" fill="#c3f36b"/><path d="M16 30h2m-2 5h2m30-7v4m4-8v12" stroke="#c3f36b" stroke-width="3" stroke-linecap="round"/></svg></div><div><b>KhiDot Dub Studio</b><small>LOCAL CREATIVE STUDIO</small></div></div>
+    <div class="topbar-meta"><span class="local-indicator"></span> Xử lý cục bộ <span class="topbar-divider"></span> <span id="globalStatus">Sẵn sàng</span></div>
+  </header>
+  <div class="app-shell">
+    <aside class="sidebar" aria-label="Điều hướng chính">
+      <div class="sidebar-label">WORKSPACE</div>
+      <button class="nav-item active" data-view="workflow"><span class="nav-icon">▣</span><span><b>Lồng tiếng video</b><small>Dịch và xuất video</small></span></button>
+      <button class="nav-item" data-view="models"><span class="nav-icon">◈</span><span><b>Model & giọng đọc</b><small>Tải trước và chọn model</small></span><span id="modelNavBadge" class="nav-badge">0/4</span></button>
+      <button class="nav-item" data-view="subtitles"><span class="nav-icon">T</span><span><b>Phụ đề</b><small>Kiểu chữ và bố cục</small></span></button>
+      <div class="sidebar-spacer"></div>
+      <button class="nav-item" data-view="settings"><span class="nav-icon">⚙</span><span><b>Cài đặt</b><small>Giao diện và kết nối</small></span></button>
+      <div class="sidebar-footer"><span class="sidebar-footer-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M9 17a8 8 0 0 1 8-8h30a8 8 0 0 1 8 8v22a8 8 0 0 1-8 8H29L16 57V47a8 8 0 0 1-7-8z" fill="currentColor"/><path d="M27 21v15l13-7.5z" fill="#c3f36b"/><path d="M16 30h2m-2 5h2m30-7v4m4-8v12" stroke="#c3f36b" stroke-width="3" stroke-linecap="round"/></svg></span><span>KhiDot Dub Studio<small>Ứng dụng module</small></span></div>
+    </aside>
+    <main id="appMain">
+      <section class="app-view active" id="view-workflow" data-view-panel="workflow">
+        <div class="view-heading"><div><div class="eyebrow">VIDEO WORKSPACE</div><h1>Lồng tiếng video</h1><p>Chọn video, rà transcript, điều chỉnh đầu ra và xuất thành phẩm.</p></div><button class="secondary" data-go-view="models">Kiểm tra model <span id="workflowModelSummary">Đang kiểm tra…</span></button></div>
+        <section class="panel">
+          <div class="section-title"><span class="num">01</span><div><h2>Video nguồn</h2><p>Chọn file hoặc URL tải trực tiếp</p></div></div>
+          <div class="source-row"><input id="source" placeholder="Chọn video hoặc dán URL trực tiếp…"><button id="browse" class="secondary">Chọn file</button></div>
+          <div id="fileHint" class="hint">Hỗ trợ MP4, MOV, MKV, WEBM, AVI. YouTube/TikTok chưa hỗ trợ trong bản demo.</div>
+        </section>
+        <section class="panel settings-grid">
+          <div class="section-title"><span class="num">02</span><div><h2>Ngôn ngữ & giọng đọc</h2><p>Video và audio được xử lý trên máy. API chỉ dùng khi dịch văn bản.</p></div></div>
+          <div class="controls">
+            <label>Ngôn ngữ đích<select id="target"><option>Vietnamese</option><option>English</option><option>Japanese</option><option>Korean</option><option>French</option><option>Spanish</option><option>Chinese</option><option>German</option></select></label>
+            <label>Số người nói<select id="speakerCount"><option value="0" selected>Tự nhận diện</option><option value="2">2 người</option><option value="3">3 người</option><option value="4">4 người</option><option value="5">5 người</option><option value="6">6 người</option><option value="8">8 người</option></select></label>
+          </div>
+          <div class="workflow-tuning">
+            <label>Tốc độ giọng lồng tiếng <span id="speedValue" class="control-value">0.85×</span><input id="speechSpeed" type="range" min="0.70" max="1.20" step="0.05" value="0.85"><small>Giảm tốc độ nếu lời dịch nhanh hơn lời gốc.</small></label>
+            <label>Nhạc nền khi có lời lồng tiếng <span id="backgroundDuringSpeechValue" class="control-value">100%</span><input id="backgroundDuringSpeech" type="range" min="35" max="100" step="1" value="100"><small>Giữ mức nhạc nền và hiệu ứng tối đa trong đoạn lồng tiếng.</small></label>
+          </div>
+          <div class="workflow-toolbar"><button class="text-link" data-go-view="subtitles">Mở chỉnh sửa phụ đề chi tiết ↗</button><span id="outputSummary" class="hint">Thư mục xuất được chọn trong Cài đặt</span></div>
+          <label class="review-option"><input id="reviewBeforeVoice" type="checkbox"> Dừng để rà văn bản, mốc thời gian và người nói trước khi tạo giọng</label>
+          <div class="privacy"><span>●</span> Video, audio, nhận diện và giọng đọc ở lại trên máy. Chỉ transcript gửi lên ShopDonk để dịch.</div>
+        </section>
+        <section id="transcriptPanel" class="panel transcript-panel hidden">
+          <div class="section-title"><span class="num">TXT</span><div><h2>Văn bản video</h2><p id="transcriptStatus">Lời gốc và bản dịch hiển thị tại đây</p></div></div>
+          <div class="transcript-columns"><span>Thời gian / người nói</span><span>Trích xuất</span><span>Bản dịch</span></div>
+          <div id="speakerVoiceAssignments" class="speaker-voice-assignments hidden"></div>
+          <div id="transcriptRows"></div><div id="reviewFooter" class="review-footer hidden"><span>Sửa nội dung, thời gian hoặc người nói trước khi tạo giọng.</span><button id="continueReview" class="primary">Lưu chỉnh sửa và tiếp tục <span>→</span></button></div><audio id="translatedPreviewAudio" class="hidden"></audio>
+        </section>
+        <section class="panel process">
+          <div class="section-title"><span class="num">03</span><div><h2>Quy trình</h2><p id="status">Sẵn sàng</p></div><div class="estimate" id="processEstimate">Chọn video để ước tính thời gian</div></div>
+          <div class="steps"><div data-stage="audio"><i>1</i><span>Tách audio</span></div><div data-stage="asr"><i>2</i><span>Nhận diện</span></div><div data-stage="translate"><i>3</i><span>Dịch transcript</span></div><div data-stage="review"><i>4</i><span>Rà soát</span></div><div data-stage="tts"><i>5</i><span>Tạo giọng</span></div><div data-stage="mux"><i>6</i><span>Xuất MP4</span></div></div>
+          <div class="progress"><div id="progressBar"></div></div><div class="progress-meta"><span id="progressText">Chưa chạy</span><span id="percent">0%</span></div>
+          <div id="error" class="error hidden"></div><div id="result" class="result hidden"></div><button id="start" class="primary">Chạy toàn bộ quy trình <span>→</span></button>
+        </section>
+        <p class="footnote">Tải model trước tại mục Model & giọng đọc. App không tự tải model khi bạn bắt đầu quy trình.</p>
+      </section>
+
+      <section class="app-view" id="view-models" data-view-panel="models">
+        <div class="view-heading"><div><div class="eyebrow">LOCAL AI LIBRARY</div><h1>Model & giọng đọc</h1><p>Tải trước, chọn model nhận diện và nghe thử giọng đọc trước khi làm video.</p></div></div>
+        <section id="modelSetupBanner" class="panel model-setup-banner"><div><span class="banner-icon">↓</span><div><h2>Chuẩn bị bộ model cơ bản</h2><p>Tải model nhận diện đã chọn, phân biệt người nói, tách nhạc và giọng tiếng Việt.</p></div></div><button id="downloadCoreModels" class="primary">Tải bộ cơ bản</button></section>
+        <div class="model-toolbar"><div><h2>Thư viện model</h2><p>Chọn model phù hợp với dung lượng máy và tốc độ xử lý.</p></div><button id="refreshModels" class="ghost">Làm mới trạng thái</button></div>
+        <div id="modelCards" class="model-grid"><div class="panel model-loading">Đang kiểm tra model đã có trên máy…</div></div>
+        <div id="modelManagerStatus" class="model-manager-status" role="status"></div>
+        <section class="panel voice-preview-panel">
+          <div class="section-title"><span class="num">♫</span><div><h2>Nghe thử giọng tiếng Việt</h2><p>Chỉ khả dụng sau khi tải Piper VIVOS. Mỗi giọng được lưu offline.</p></div></div>
+          <div class="voice-preview-grid"><label>Giọng đọc<select id="voicePreviewSpeaker"></select></label><label>Câu nghe thử<input id="voicePreviewText" maxlength="220" value="Xin chào, đây là giọng đọc xem thử."></label><button id="voicePreviewButton" class="secondary">▶ Nghe thử</button></div>
+          <div id="voicePreviewStatus" class="hint">Chọn model giọng tiếng Việt bên trên để tải trước, sau đó có thể nghe từng giọng ở đây.</div><audio id="voicePreviewAudio" class="voice-preview-audio"></audio>
+          <div class="voice-assignment-row"><label>Gán giọng khi lồng tiếng<select id="voiceAssignmentMode"><option value="match">Tự ghép giọng theo giới tính và âm vực</option><option value="fixed">Dùng giọng đang chọn cho mọi người nói</option></select></label><span>Giọng đang chọn chỉ áp dụng sau khi nghe thử và bật chế độ dùng giọng cố định.</span></div>
+        </section>
+        <div class="storage-note">Thư mục lưu model <code id="modelStoragePath">—</code><button id="openModelsFolder" class="text-link">Mở thư mục</button></div>
+      </section>
+
+      <section class="app-view" id="view-subtitles" data-view-panel="subtitles">
+        <div class="view-heading"><div><div class="eyebrow">CAPTION DESIGN</div><h1>Thiết kế phụ đề</h1><p>Điều chỉnh kiểu chữ, viền, nền và vị trí. Kéo phụ đề để xem vị trí tức thời.</p></div><button class="secondary" data-go-view="workflow">Quay lại video</button></div>
+        <section class="panel subtitle-editor-panel">
+          <div class="subtitle-settings-grid">
+            <label>Nội dung mẫu<input id="subtitleSample" value="Phụ đề mẫu hiển thị như thế này" maxlength="160"></label>
+            <label>Font chữ<select id="subtitleFont"><option>Arial</option><option>Segoe UI</option><option>Tahoma</option><option>Verdana</option><option>Georgia</option><option>Trebuchet MS</option></select></label>
+            <label>Cỡ chữ <span id="subtitleSizeValue" class="control-value">26 px</span><input id="subtitleSize" type="range" min="18" max="44" step="1" value="26"></label>
+            <label class="color-control">Màu chữ<div class="color-value-row"><input id="subtitleColor" type="color" value="#ffffff" aria-label="Chọn màu chữ"><input id="subtitleColorHex" class="color-hex" data-hex-for="subtitleColor" value="#FFFFFF" maxlength="7" aria-label="Mã màu chữ"></div></label>
+            <label>Vị trí dọc<select id="subtitlePlacement"><option value="bottom">Dưới</option><option value="middle">Giữa</option><option value="top">Trên</option></select></label>
+            <label>Căn ngang<select id="subtitleAlignment"><option value="left">Trái</option><option value="center" selected>Giữa</option><option value="right">Phải</option></select></label>
+            <label>Khoảng cách mép <span id="subtitleVerticalValue" class="control-value">4%</span><input id="subtitleVertical" type="range" min="0" max="20" step="1" value="4"></label>
+            <label class="check-field"><input id="subtitleBold" type="checkbox" checked> Chữ đậm</label>
+            <label>Độ dày viền <span id="subtitleOutlineValue" class="control-value">2</span><input id="subtitleOutline" type="range" min="0" max="6" step="1" value="2"></label>
+            <label class="color-control">Màu viền<div class="color-value-row"><input id="subtitleOutlineColor" type="color" value="#111111" aria-label="Chọn màu viền"><input id="subtitleOutlineColorHex" class="color-hex" data-hex-for="subtitleOutlineColor" value="#111111" maxlength="7" aria-label="Mã màu viền"></div></label>
+            <label>Bóng đổ <span id="subtitleShadowValue" class="control-value">1</span><input id="subtitleShadow" type="range" min="0" max="5" step="1" value="1"></label>
+            <label>Nền phụ đề <span id="subtitleBackgroundOpacityValue" class="control-value">0%</span><input id="subtitleBackgroundOpacity" type="range" min="0" max="90" step="5" value="0"></label>
+            <label class="color-control">Màu nền<div class="color-value-row"><input id="subtitleBackgroundColor" type="color" value="#000000" aria-label="Chọn màu nền"><input id="subtitleBackgroundColorHex" class="color-hex" data-hex-for="subtitleBackgroundColor" value="#000000" maxlength="7" aria-label="Mã màu nền"></div></label>
+          </div>
+          <div class="subtitle-preview-card">
+            <div class="preview-title"><b>Xem trước trên video</b><span id="previewStatus">Chọn video để hiện một khung hình mẫu</span></div>
+            <div id="subtitlePreviewFrame" class="subtitle-preview-frame" title="Kéo để đổi vị trí phụ đề">
+              <img id="previewImage" class="hidden" alt="Khung hình xem trước từ video"><div id="previewPlaceholder">Khung hình video sẽ xuất hiện ở đây</div><div id="subtitlePreviewText">Phụ đề mẫu hiển thị như thế này</div>
+            </div>
+            <div class="preview-instruction">Có thể kéo dòng phụ đề để đổi vị trí dọc. Chọn một video trong mục Lồng tiếng video để xem trên đúng khung hình.</div>
+          </div>
+          <div class="subtitle-save-note">Các lựa chọn phụ đề được lưu tự động và dùng cho video tiếp theo.</div>
+        </section>
+      </section>
+
+      <section class="app-view" id="view-settings" data-view-panel="settings">
+        <div class="view-heading"><div><div class="eyebrow">APP PREFERENCES</div><h1>Cài đặt</h1><p>Tùy chỉnh ứng dụng, vị trí lưu video và kết nối dịch.</p></div></div>
+        <section class="panel">
+          <div class="section-title"><span class="num">01</span><div><h2>Giao diện</h2><p>Các tùy chọn này áp dụng cho toàn bộ studio.</p></div></div>
+          <div class="settings-form-grid"><label>Chủ đề<select id="themeSetting"><option value="dark">Tối</option><option value="light">Sáng</option><option value="system">Theo Windows</option></select></label><label>Màu nhấn<select id="accentSetting"><option value="lime">Xanh chanh</option><option value="violet">Tím</option><option value="blue">Xanh dương</option><option value="coral">Cam san hô</option></select></label><label>Mật độ giao diện<select id="densitySetting"><option value="comfortable">Thoáng</option><option value="compact">Gọn</option></select></label></div>
+        </section>
+        <section class="panel">
+          <div class="section-title"><span class="num">02</span><div><h2>Đầu ra video</h2><p>Video thành phẩm và file dự án sẽ được lưu tại đây.</p></div></div>
+          <label class="settings-label">Thư mục xuất<div class="output-row"><input id="outDir" readonly><button id="chooseOutput" class="secondary">Chọn thư mục</button></div><span id="outputHint" class="hint">Mặc định: E:\SatoSolution\khidot-studio\Videos\KhiDot Dub Studio</span></label>
+        </section>
+        <section class="panel">
+          <div class="section-title"><span class="num">03</span><div><h2>Dịch văn bản</h2><p>API chỉ nhận transcript. Không gửi video hoặc âm thanh.</p></div></div>
+          <label class="settings-label">ShopDonk API key<input id="apiKey" type="password" placeholder="sd_ai_…" autocomplete="off"></label>
+          <div class="api-meta">Endpoint <code>api.shopdonk.com/v1</code><br>Model <code>gpt-6-luna</code></div>
+          <div class="settings-actions"><span id="keyStatus" class="hint">Đang kiểm tra trạng thái key…</span><div><button type="button" id="clearKey" class="ghost">Xóa key</button><button id="saveKey" class="primary small">Lưu key</button></div></div>
+        </section>
+        <section class="panel">
+          <div class="section-title"><span class="num">04</span><div><h2>Dữ liệu ứng dụng</h2><p>Model đã tải nằm ngoài source và file EXE. Xóa thư mục này sẽ cần tải model lại.</p></div></div>
+          <div class="storage-note settings-storage">Thư mục dữ liệu <code id="appDataPath">—</code><button id="openSettingsFolder" class="text-link">Mở thư mục</button></div>
+        </section>
+        <div class="settings-autosave" id="settingsSaveStatus">Tùy chọn giao diện và phụ đề được lưu tự động.</div>
+      </section>
+    </main>
+  </div>
+  <dialog id="modelDetailDialog" class="model-detail-dialog"><div class="dialog-head"><div><span id="modelDetailCategory" class="eyebrow"></span><h2 id="modelDetailTitle"></h2></div><button id="closeModelDetail" class="ghost close" aria-label="Đóng">×</button></div><p id="modelDetailDescription"></p><dl><div><dt>Dung lượng</dt><dd id="modelDetailSize"></dd></div><div><dt>Ngôn ngữ</dt><dd id="modelDetailLanguages"></dd></div><div><dt>Cấu hình gợi ý</dt><dd id="modelDetailHardware"></dd></div><div><dt>Giấy phép</dt><dd id="modelDetailLicense"></dd></div></dl><a id="modelDetailLink" target="_blank" rel="noreferrer">Mở nguồn và giấy phép ↗</a></dialog>
   <script src="renderer.js"></script>
 </body></html>
