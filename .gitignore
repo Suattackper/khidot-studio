@@ -1,7 +1,9 @@
 # Dependencies and generated application builds
 node_modules/
-dist/
-release/
+dist/*
+!dist/*.exe
+release/*
+!release/*.exe
 
 # Local videos, jobs, transcripts, audio and exports
 Videos/

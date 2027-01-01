@@ -31,7 +31,8 @@
       "!node_modules/onnxruntime-node/bin/napi-v3/win32/arm64/**"
     ],
     "asarUnpack": [
-    "node_modules/sherpa-onnx-win-x64/**"
+      "node_modules/sherpa-onnx-win-x64/**",
+      "src/vieneu-worker.py"
     ],
     "extraResources": [
       {

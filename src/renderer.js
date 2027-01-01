@@ -256,9 +256,14 @@ function savePreferencesSoon() {
     try {
       await window.studio.savePreferences({
         preferences: { theme: $('themeSetting').value, accent: $('accentSetting').value, density: $('densitySetting').value },
-        subtitle: subtitlePreferences(), speechSpeed: Number($('speechSpeed').value),
+        subtitle: subtitlePreferences(), speechSpeed: Number($('speechSpeed').value), videoSpeed: Number($('videoSpeed').value),
         backgroundDuringSpeech: Number($('backgroundDuringSpeech').value) / 100,
-        voice: { mode: $('voiceAssignmentMode').value, speakerId: Number($('voicePreviewSpeaker').value), speakerById: { ...speakerVoiceById } }
+        voice: {
+          mode: $('voiceAssignmentMode').value,
+          speakerId: modelCatalog?.selectedTts === 'piper-vi-vivos' ? Number($('voicePreviewSpeaker').value) : undefined,
+          vieneuVoice: modelCatalog?.selectedTts === 'vieneu-v3-turbo' ? $('voicePreviewSpeaker').value : undefined,
+          speakerById: { ...speakerVoiceById }
+        }
       });
       $('settingsSaveStatus').textContent = 'Đã lưu tùy chọn.';
     } catch (error) { $('settingsSaveStatus').textContent = `Không lưu được cài đặt: ${error.message || error}`; }
@@ -273,6 +278,7 @@ function applyAppearance(theme, accent, density) {
 }
 
 $('speechSpeed').oninput = () => { $('speedValue').textContent = `${Number($('speechSpeed').value).toFixed(2)}×`; savePreferencesSoon(); };
+$('videoSpeed').oninput = () => { $('videoSpeedValue').textContent = `${Number($('videoSpeed').value).toFixed(2)}×`; savePreferencesSoon(); };
 $('backgroundDuringSpeech').oninput = () => { $('backgroundDuringSpeechValue').textContent = `${$('backgroundDuringSpeech').value}%`; savePreferencesSoon(); };
 for (const id of ['subtitleSize','subtitleColor','subtitleVertical','subtitleSample','subtitleFont','subtitleBold','subtitleOutline','subtitleOutlineColor','subtitleShadow','subtitleBackgroundOpacity','subtitleBackgroundColor','subtitlePlacement','subtitleAlignment']) {
   $(id).addEventListener('input', () => { updateSubtitlePreview(); savePreferencesSoon(); });
@@ -345,9 +351,10 @@ $('clearKey').onclick = async () => {
 window.studio.getSettings().then(s => {
   $('keyStatus').textContent = s.configured ? 'Đã có API key.' : 'Chưa cấu hình API key.';
   $('outDir').value = s.outputDir;
+  if (s.defaultOutputDir) $('outputHint').textContent = `Mặc định: ${s.defaultOutputDir}`;
   $('outputSummary').textContent = `Đầu ra · ${s.outputDir}`;
   $('modelStoragePath').textContent = s.modelDirectory;
-  $('appDataPath').textContent = s.userDataDirectory || s.modelDirectory;
+  $('appDataPath').textContent = s.modelDirectory || s.userDataDirectory;
   const prefs = s.preferences || {};
   $('themeSetting').value = prefs.theme || 'dark'; $('accentSetting').value = prefs.accent || 'lime'; $('densitySetting').value = prefs.density || 'comfortable';
   applyAppearance($('themeSetting').value, $('accentSetting').value, $('densitySetting').value);
@@ -357,7 +364,8 @@ window.studio.getSettings().then(s => {
       if ($(id).type === 'checkbox') $(id).checked = Boolean(subtitle[key]); else $(id).value = String(subtitle[key]);
     }
   }
-  $('speechSpeed').value = String(s.speechSpeed || 0.85); $('speedValue').textContent = `${Number($('speechSpeed').value).toFixed(2)}×`;
+  $('speechSpeed').value = String(s.speechSpeed || 1.0); $('speedValue').textContent = `${Number($('speechSpeed').value).toFixed(2)}×`;
+  $('videoSpeed').value = String(s.videoSpeed || 1.0); $('videoSpeedValue').textContent = `${Number($('videoSpeed').value).toFixed(2)}×`;
   const savedBackground = Number(s.backgroundDuringSpeech);
   $('backgroundDuringSpeech').value = String(Math.round((!savedBackground || savedBackground === 0.65 ? 1 : savedBackground) * 100)); $('backgroundDuringSpeechValue').textContent = `${$('backgroundDuringSpeech').value}%`;
   $('voiceAssignmentMode').value = s.voice?.mode || 'match';
@@ -370,7 +378,7 @@ window.studio.getSettings().then(s => {
 
 function installVoicePreviewOptions() {
   const select = $('voicePreviewSpeaker');
-  select._onCustomOpen = () => { void loadPiperVoiceProfiles(); };
+  select._onCustomOpen = () => { if (modelCatalog?.selectedTts === 'piper-vi-vivos') void loadPiperVoiceProfiles(); };
   select.replaceChildren();
   for (let id = 0; id < 65; id++) {
     const option = document.createElement('option'); option.value = String(id); option.textContent = `Piper VIVOS · Giọng ${String(id + 1).padStart(2, '0')}`;
@@ -379,6 +387,8 @@ function installVoicePreviewOptions() {
 }
 
 function renderModels(catalog) {
+  const mainEl = $('appMain');
+  const savedScroll = mainEl ? mainEl.scrollTop : 0;
   modelCatalog = catalog;
   const root = $('modelCards'); root.replaceChildren();
   const selected = catalog.selectedAsr;
@@ -424,6 +434,18 @@ function renderModels(catalog) {
         catch (error) { $('modelManagerStatus').textContent = error.message || String(error); }
       };
       actions.append(choose);
+    } else if (item.category === 'tts') {
+      if (!item.installed && item.key !== 'piper-vi-custom') {
+        const download = document.createElement('button'); download.className = 'secondary'; download.textContent = 'Tải giọng';
+        download.onclick = () => downloadOneModel(item.key); actions.append(download);
+      }
+      const choose = document.createElement('button'); choose.className = `ghost select-model${item.selected ? ' selected' : ''}`;
+      choose.disabled = !item.installed || item.selected; choose.textContent = item.selected ? (item.installed ? 'Giọng đang dùng' : 'Đã chọn · cần tải') : 'Chọn giọng này';
+      choose.onclick = async () => {
+        try { renderModels(await window.studio.selectTtsVoice(item.key)); $('modelManagerStatus').textContent = `${item.name} được chọn làm giọng đọc tiếng Việt.`; }
+        catch (error) { $('modelManagerStatus').textContent = error.message || String(error); }
+      };
+      actions.append(choose);
     } else {
       const action = document.createElement('button'); action.className = item.installed ? 'ghost' : 'secondary';
       action.disabled = item.installed; action.textContent = item.installed ? 'Đã cài trên máy' : 'Tải model';
@@ -436,27 +458,160 @@ function renderModels(catalog) {
     }
     root.append(group);
   }
-  const coreKeys = [selected, 'speaker-diarization', 'source-separation', 'piper-vi-vivos'];
-  const ready = coreKeys.filter(key => {
-    const entry = catalog.items.find(item => item.modelId === key || item.key === key);
-    return Boolean(entry?.installed);
-  }).length;
-  $('modelNavBadge').textContent = `${ready}/4`;
-  $('modelSetupBanner').classList.toggle('hidden', ready === 4);
-  $('workflowModelSummary').textContent = `${ready}/4 đã sẵn sàng`;
-  $('voicePreviewButton').disabled = !catalog.items.find(item => item.key === 'piper-vi-vivos')?.installed;
-  $('voicePreviewStatus').textContent = catalog.items.find(item => item.key === 'piper-vi-vivos')?.installed
-    ? 'Nhập câu ngắn rồi nghe thử. Có thể dùng một giọng cố định hoặc để app tự ghép theo người nói.'
+  const hasAnyTts = catalog.items.some(item => item.category === 'tts' && item.installed);
+  const coreReady = [
+    Boolean(catalog.items.find(item => item.modelId === selected)?.installed),
+    Boolean(catalog.items.find(item => item.key === 'speaker-diarization')?.installed),
+    Boolean(catalog.items.find(item => item.key === 'source-separation')?.installed),
+    hasAnyTts
+  ].filter(Boolean).length;
+  $('modelNavBadge').textContent = `${coreReady}/4`;
+  $('modelSetupBanner').classList.toggle('hidden', coreReady === 4);
+  $('workflowModelSummary').textContent = `${coreReady}/4 đã sẵn sàng`;
+  $('voicePreviewButton').disabled = !hasAnyTts;
+  const activeTts = catalog.items.find(item => item.category === 'tts' && item.selected)
+    || catalog.items.find(item => item.category === 'tts' && item.installed);
+  const previewSelect = $('voicePreviewSpeaker');
+  const activeKey = activeTts?.key || '';
+  const keyChanged = previewSelect.dataset.voiceCatalogKey !== activeKey;
+  previewSelect.dataset.voiceCatalogKey = activeKey;
+  if (activeTts && activeTts.key === 'vieneu-v3-turbo') {
+    const prevVal = keyChanged ? '' : previewSelect.value;
+    previewSelect.replaceChildren();
+    const list = Array.isArray(activeTts.voices) && activeTts.voices.length
+      ? activeTts.voices
+      : [{ id: 'Hải Đăng', label: 'Hải Đăng (Nam - Bắc)' }];
+    for (const v of list) {
+      const opt = document.createElement('option');
+      opt.value = v.id;
+      opt.textContent = v.label || v.id;
+      previewSelect.append(opt);
+    }
+    const preferred = list.find(v => v.id === prevVal)?.id || activeTts.defaultVoiceId || list[0].id;
+    previewSelect.value = preferred;
+    previewSelect._refreshCustomSelect?.();
+  } else if (activeTts && activeTts.key === 'piper-vi-vivos') {
+    if (keyChanged || previewSelect.options.length !== 65) {
+      installVoicePreviewOptions();
+      previewSelect._refreshCustomSelect?.();
+    }
+  } else if (activeTts) {
+    previewSelect.replaceChildren();
+    const opt = document.createElement('option');
+    opt.value = '0';
+    opt.textContent = activeTts.name;
+    previewSelect.append(opt);
+    previewSelect.value = '0';
+    previewSelect._refreshCustomSelect?.();
+  }
+  $('voicePreviewStatus').textContent = hasAnyTts
+    ? `Đang chọn: ${activeTts?.name || 'Piper tiếng Việt'}. Nhập câu ngắn rồi bấm Nghe thử.`
     : 'Tải model giọng tiếng Việt trước, sau đó nghe thử từng giọng ở đây.';
   $('modelStoragePath').textContent = catalog.directory || '—';
+  if (mainEl) mainEl.scrollTop = savedScroll;
 }
 
-async function refreshModels() {
-  $('modelManagerStatus').textContent = 'Đang kiểm tra file model trên máy…';
+async function refreshSetupSystemInfo(fallbackDir) {
+  try {
+    const info = await window.studio.getSystemInfo();
+    $('setupCpu').textContent = `${info.cpuCores || '?'} nhân`;
+    $('setupRam').textContent = `${info.totalRamGb || '?'} GB`;
+    $('setupDisk').textContent = info.freeDiskGb !== null ? `${info.freeDiskGb} GB` : 'Không rõ';
+    if ($('setupGpu') && $('setupGpuWrap')) {
+      const hasGpu = info.gpuName && info.gpuName !== 'Không rõ';
+      $('setupGpuWrap').classList.toggle('hidden', !hasGpu);
+      if (hasGpu) $('setupGpu').textContent = info.gpuName;
+    }
+    $('setupModelDir').textContent = info.modelDirectory || fallbackDir || '—';
+    const warnEl = $('setupWarnings');
+    if (info.warnings?.length) {
+      warnEl.textContent = info.warnings.join(' ');
+      warnEl.classList.remove('hidden');
+    } else {
+      warnEl.classList.add('hidden');
+    }
+    return info;
+  } catch {
+    $('setupCpu').textContent = 'Windows x64';
+    $('setupRam').textContent = '—';
+    $('setupDisk').textContent = '—';
+    return null;
+  }
+}
+
+let setupWizardChecked = false;
+async function maybeOpenSetupWizard(catalog) {
+  if (setupWizardChecked || !catalog?.items) return;
+  setupWizardChecked = true;
+  const requiredKeys = ['speaker-diarization', 'source-separation', 'piper-vi-vivos'];
+  const hasAnyAsr = catalog.items.some(item => item.category === 'asr' && item.installed);
+  const missingCore = !hasAnyAsr || requiredKeys.some(key => !catalog.items.find(item => item.key === key)?.installed);
+  if (!missingCore) return;
+  const dialog = $('setupWizardDialog');
+  if (!dialog || dialog.open) return;
+  const info = await refreshSetupSystemInfo(catalog.directory);
+  const rec = info?.recommendedAsrModel || 'Xenova/whisper-small';
+  $('setupAsrSelect').value = rec;
+  $('setupAsrSelect')._refreshCustomSelect?.();
+  const recName = rec.includes('tiny') ? 'Whisper Tiny' : rec.includes('base') ? 'Whisper Base' : 'Whisper Small';
+  $('setupAsrHint').textContent = `Gợi ý theo cấu hình máy của bạn: ${recName}.`;
+  dialog.showModal();
+}
+
+$('setupChangeDirBtn').onclick = async () => {
+  if (modelDownloadBusy) return;
+  try {
+    const picked = await window.studio.chooseModelsFolder();
+    if (!picked?.modelDirectory) return;
+    $('setupModelDir').textContent = picked.modelDirectory;
+    $('modelStoragePath').textContent = picked.modelDirectory;
+    $('appDataPath').textContent = picked.modelDirectory;
+    await refreshSetupSystemInfo(picked.modelDirectory);
+    await refreshModels();
+  } catch (error) {
+    $('setupProgressWrap').classList.remove('hidden');
+    $('setupProgressText').textContent = error.message || String(error);
+  }
+};
+
+$('closeSetupWizard').onclick = () => { if (!modelDownloadBusy) $('setupWizardDialog').close(); };
+$('setupSkipBtn').onclick = () => { if (!modelDownloadBusy) $('setupWizardDialog').close(); };
+$('setupInstallBtn').onclick = async () => {
+  if (modelDownloadBusy) return;
+  modelDownloadBusy = true;
+  const installBtn = $('setupInstallBtn');
+  const skipBtn = $('setupSkipBtn');
+  installBtn.disabled = true;
+  skipBtn.disabled = true;
+  $('closeSetupWizard').disabled = true;
+  $('setupProgressWrap').classList.remove('hidden');
+  $('setupProgressFill').style.width = '4%';
+  $('setupProgressText').textContent = 'Đang chuẩn bị tải bộ model cơ bản…';
+  try {
+    const selectedAsr = $('setupAsrSelect').value;
+    const catalog = await window.studio.downloadCoreModels(selectedAsr);
+    renderModels(catalog);
+    $('setupProgressFill').style.width = '100%';
+    $('setupProgressText').textContent = 'Thiết lập hoàn tất! Ứng dụng đã sẵn sàng.';
+    setTimeout(() => { if ($('setupWizardDialog').open) $('setupWizardDialog').close(); }, 900);
+  } catch (error) {
+    $('setupProgressText').textContent = `Tải thất bại: ${error.message || error}`;
+  } finally {
+    modelDownloadBusy = false;
+    installBtn.disabled = false;
+    skipBtn.disabled = false;
+    $('closeSetupWizard').disabled = false;
+    await refreshModels();
+  }
+};
+
+async function refreshModels(preserveStatus = false) {
+  if (!preserveStatus) $('modelManagerStatus').textContent = 'Đang kiểm tra file model trên máy…';
   try {
     const catalog = await window.studio.listModels();
     renderModels(catalog);
-    $('modelManagerStatus').textContent = 'Model chỉ tải khi bạn yêu cầu tại đây. Quy trình video sẽ không tự tải model.';
+    if (!preserveStatus) $('modelManagerStatus').textContent = 'Model chỉ tải khi bạn yêu cầu tại đây. Quy trình video sẽ không tự tải model.';
+    void maybeOpenSetupWizard(catalog);
   } catch (error) { $('modelManagerStatus').textContent = error.message || String(error); }
 }
 
@@ -481,9 +636,15 @@ async function downloadOneModel(key) {
   if (modelDownloadBusy) return;
   modelDownloadBusy = true;
   $('modelManagerStatus').textContent = 'Đang bắt đầu tải model…';
-  try { renderModels(await window.studio.downloadModel(key)); $('modelManagerStatus').textContent = 'Đã tải model thành công.'; }
-  catch (error) { $('modelManagerStatus').textContent = error.message || String(error); }
-  finally { modelDownloadBusy = false; await refreshModels(); }
+  try {
+    renderModels(await window.studio.downloadModel(key));
+    $('modelManagerStatus').textContent = 'Đã tải model thành công.';
+  } catch (error) {
+    $('modelManagerStatus').textContent = `Lỗi tải model: ${error.message || error}`;
+  } finally {
+    modelDownloadBusy = false;
+    await refreshModels(true);
+  }
 }
 
 $('downloadCoreModels').onclick = async () => {
@@ -494,8 +655,34 @@ $('downloadCoreModels').onclick = async () => {
   finally { modelDownloadBusy = false; $('downloadCoreModels').disabled = false; await refreshModels(); }
 };
 $('refreshModels').onclick = refreshModels;
+$('importPiperVoice').onclick = async () => {
+  if (modelDownloadBusy) return;
+  try {
+    $('modelManagerStatus').textContent = 'Chọn file .onnx giọng Piper để nhập…';
+    const catalog = await window.studio.importPiperVoice();
+    if (!catalog) { $('modelManagerStatus').textContent = 'Đã hủy nhập giọng.'; return; }
+    renderModels(catalog);
+    $('modelManagerStatus').textContent = 'Đã nhập và chọn giọng Piper tùy chỉnh.';
+  } catch (error) {
+    $('modelManagerStatus').textContent = error.message || String(error);
+  }
+};
 $('openModelsFolder').onclick = () => window.studio.openModelsFolder();
-$('openSettingsFolder').onclick = () => window.studio.openSettingsFolder();
+$('openSettingsFolder').onclick = () => window.studio.openModelsFolder();
+$('changeModelDirSettings').onclick = async () => {
+  if (modelDownloadBusy) return;
+  try {
+    const picked = await window.studio.chooseModelsFolder();
+    if (!picked?.modelDirectory) return;
+    $('appDataPath').textContent = picked.modelDirectory;
+    $('modelStoragePath').textContent = picked.modelDirectory;
+    $('setupModelDir').textContent = picked.modelDirectory;
+    await refreshModels();
+    void pollSystemMetrics();
+  } catch (error) {
+    $('settingsSaveStatus').textContent = error.message || String(error);
+  }
+};
 installVoicePreviewOptions();
 document.querySelectorAll('select').forEach(enhanceSelect);
 $('voicePreviewSpeaker').addEventListener('change', savePreferencesSoon);
@@ -504,16 +691,29 @@ $('voicePreviewButton').onclick = async () => {
   const button = $('voicePreviewButton'); button.disabled = true; button.textContent = 'Đang tạo mẫu…';
   $('voicePreviewStatus').textContent = 'Đang tổng hợp một câu ngắn để nghe thử.';
   try {
-    const sample = await window.studio.previewVoice({ speakerId: Number($('voicePreviewSpeaker').value), text: $('voicePreviewText').value });
+    const isVieneu = modelCatalog?.selectedTts === 'vieneu-v3-turbo';
+    const sample = await window.studio.previewVoice({
+      ...(isVieneu ? { vieneuVoice: $('voicePreviewSpeaker').value } : { speakerId: Number($('voicePreviewSpeaker').value) }),
+      text: $('voicePreviewText').value
+    });
     const player = $('voicePreviewAudio'); player.src = sample.audio; player.classList.add('visible'); await player.play();
-    $('voicePreviewStatus').textContent = `Đang phát Piper VIVOS · giọng ${String(sample.speakerId + 1).padStart(2, '0')}. Chỉnh câu rồi nghe thử lại.`;
+    $('voicePreviewStatus').textContent = isVieneu
+      ? `Đang phát VieNeu-TTS · ${sample.voiceLabel || $('voicePreviewSpeaker').value}.`
+      : `Đang phát Piper · giọng ${String((sample.speakerId || 0) + 1).padStart(2, '0')}. Chỉnh câu rồi nghe thử lại.`;
   } catch (error) { $('voicePreviewStatus').textContent = error.message || String(error); }
-  finally { button.disabled = !modelCatalog?.items.find(item => item.key === 'piper-vi-vivos')?.installed; button.textContent = '▶ Nghe thử'; }
+  finally { button.disabled = !modelCatalog?.items.some(item => item.category === 'tts' && item.installed); button.textContent = '▶ Nghe thử'; }
 };
 refreshModels();
 
 window.studio.onModelProgress(progress => {
   $('modelManagerStatus').textContent = progress.message || 'Đang tải model…';
+  if ($('setupWizardDialog')?.open) {
+    $('setupProgressWrap').classList.remove('hidden');
+    if (progress.percent !== null && progress.percent !== undefined) {
+      $('setupProgressFill').style.width = `${Math.max(2, Math.min(100, Number(progress.percent) || 0))}%`;
+    }
+    $('setupProgressText').textContent = progress.message || 'Đang tải model…';
+  }
   const card = document.querySelector(`.model-card[data-model-key="${CSS.escape(progress.key || '')}"]`);
   if (!card?._progressTrack) return;
   card._progressTrack.classList.remove('hidden');
@@ -643,6 +843,21 @@ function rememberTranslatedPreview(key, audio) {
   while (translatedVoicePreviewCache.size > 32) translatedVoicePreviewCache.delete(translatedVoicePreviewCache.keys().next().value);
 }
 
+let transcriptBodyOpen = false;
+function updateTranscriptToggleButton(count) {
+  const btn = $('toggleTranscriptBody');
+  if (!btn) return;
+  const suffix = Number.isFinite(count) ? ` (${count} dòng)` : '';
+  btn.textContent = transcriptBodyOpen ? `Ẩn văn bản${suffix} ▴` : `Xem văn bản${suffix} ▾`;
+}
+if ($('toggleTranscriptBody')) {
+  $('toggleTranscriptBody').onclick = () => {
+    transcriptBodyOpen = !transcriptBodyOpen;
+    $('transcriptBody').classList.toggle('hidden', !transcriptBodyOpen);
+    updateTranscriptToggleButton($('transcriptRows').children.length);
+  };
+}
+
 window.studio.onSegments(({ phase, segments }) => {
   const panel = $('transcriptPanel');
   const root = $('transcriptRows');
@@ -650,6 +865,9 @@ window.studio.onSegments(({ phase, segments }) => {
   root.replaceChildren();
   panel.classList.remove('hidden');
   const reviewMode = phase === 'translated' && activeReviewMode;
+  if (reviewMode) transcriptBodyOpen = true;
+  $('transcriptBody').classList.toggle('hidden', !transcriptBodyOpen);
+  updateTranscriptToggleButton(segments.length);
   panel.classList.toggle('review-active', reviewMode);
   $('reviewFooter').classList.toggle('hidden', !reviewMode);
   $('speakerVoiceAssignments').classList.toggle('hidden', !reviewMode);
@@ -681,13 +899,16 @@ window.studio.onSegments(({ phase, segments }) => {
       };
       enhanceSelect(speaker);
     } else {
-      speaker.textContent = `Người nói ${Number(segment.speakerId || 0) + 1}`;
-      if (Number.isFinite(Number(segment.speakerConfidence)) && Number(segment.speakerConfidence) < 0.35) {
+      speaker.textContent = segment.singleVoice ? '1 giọng nói' : `Người nói ${Number(segment.speakerId || 0) + 1}`;
+      if (!segment.singleVoice && Number.isFinite(Number(segment.speakerConfidence)) && Number(segment.speakerConfidence) < 0.35) {
         speaker.title = 'Độ khớp người nói thấp, nên kiểm tra lại';
         speaker.textContent += ' · cần kiểm tra';
         speaker.classList.add('speaker-warning');
       }
     }
+    const voiceCol = document.createElement('div');
+    voiceCol.className = `transcript-voice-col${segment.voiceLabel ? '' : ' muted'}`;
+    voiceCol.textContent = segment.voiceLabel || 'Đang chờ tạo giọng…';
     if (reviewMode) {
       const times = document.createElement('div'); times.className = 'review-times';
       for (const [field, value] of [['start', segment.start], ['end', segment.end]]) {
@@ -695,10 +916,10 @@ window.studio.onSegments(({ phase, segments }) => {
         input.value = Number(value || 0).toFixed(2); input.dataset.field = field; input.setAttribute('aria-label', field === 'start' ? 'Thời điểm bắt đầu' : 'Thời điểm kết thúc');
         times.append(input);
       }
-      meta.append(times, speaker, gender);
+      meta.append(times, speaker, ...(segment.singleVoice ? [] : [gender]));
     } else {
       time.textContent = `${Number(segment.start || 0).toFixed(1)}s – ${Number(segment.end || 0).toFixed(1)}s`;
-      meta.append(time, speaker, gender);
+      meta.append(time, speaker, ...(segment.singleVoice ? [] : [gender]));
     }
     const source = document.createElement('div');
     source.className = 'transcript-source'; source.textContent = segment.source || '';
@@ -732,7 +953,7 @@ window.studio.onSegments(({ phase, segments }) => {
       };
       translationCell.append(previewButton);
     }
-    row.append(meta, source, translationCell); root.append(row);
+    row.append(meta, voiceCol, source, translationCell); root.append(row);
   }
   if (reviewMode) renderSpeakerVoiceAssignments(segments);
   if (phase === 'source' && wasHidden) panel.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -755,25 +976,40 @@ $('continueReview').onclick = async () => {
   }
 };
 
+$('cancelJob').onclick = async () => {
+  if (!busy) return;
+  $('cancelJob').disabled = true;
+  $('status').textContent = 'Đang hủy tác vụ…';
+  try { await window.studio.cancelJob(); } catch {}
+};
+
 $('start').onclick = async () => {
   if (busy) return;
   busy = true;
   activeReviewMode = $('reviewBeforeVoice').checked;
   $('start').disabled = true;
+  $('cancelJob').disabled = false;
+  $('cancelJob').classList.remove('hidden');
   $('reviewBeforeVoice').disabled = true;
   $('continueReview').disabled = false;
   $('continueReview').classList.remove('hidden');
   $('continueReview').textContent = 'Lưu chỉnh sửa và tiếp tục →';
   $('error').classList.add('hidden');
   $('result').classList.add('hidden');
+  $('transcriptPanel').classList.add('hidden');
+  transcriptBodyOpen = false;
+  $('transcriptBody').classList.add('hidden');
+  $('transcriptRows').replaceChildren();
   $('progressBar').style.width = '2%'; $('percent').textContent = '…';
   $('status').textContent = 'Đang chạy toàn bộ quy trình…';
+  const jobStartedAt = Date.now();
   try {
     const result = await window.studio.runJob({
       input: $('source').value,
       target: $('target').value,
       outputDir: $('outDir').value || undefined,
       speechSpeed: Number($('speechSpeed').value),
+      videoSpeed: Number($('videoSpeed').value),
       backgroundDuringSpeech: Number($('backgroundDuringSpeech').value) / 100,
       subtitleSize: Number($('subtitleSize').value),
       subtitleColor: $('subtitleColor').value,
@@ -788,20 +1024,23 @@ $('start').onclick = async () => {
       subtitlePlacement: $('subtitlePlacement').value,
       subtitleAlignment: $('subtitleAlignment').value,
       voiceAssignmentMode: $('voiceAssignmentMode').value,
-      piperSpeakerId: Number($('voicePreviewSpeaker').value),
+      piperSpeakerId: modelCatalog?.selectedTts === 'piper-vi-vivos' ? Number($('voicePreviewSpeaker').value) : 0,
+      vieneuVoice: modelCatalog?.selectedTts === 'vieneu-v3-turbo' ? $('voicePreviewSpeaker').value : undefined,
       voiceBySpeaker: { ...speakerVoiceById },
       expectedSpeakers: Number($('speakerCount').value),
       reviewBeforeVoice: $('reviewBeforeVoice').checked
     });
+    const elapsedSec = Math.max(1, Math.round((Date.now() - jobStartedAt) / 1000));
+    const elapsedText = elapsedSec >= 60 ? `${Math.floor(elapsedSec / 60)} phút ${elapsedSec % 60} giây` : `${elapsedSec} giây`;
     $('result').classList.remove('hidden');
-    const heading = document.createElement('b'); heading.textContent = 'Video đã xuất — xem thử tại đây';
+    const heading = document.createElement('b'); heading.textContent = `Video đã xuất (hoàn tất trong ${elapsedText}) — xem thử tại đây`;
     const pathLabel = document.createElement('div'); pathLabel.className = 'result-path'; pathLabel.textContent = result.output;
     const open = document.createElement('button'); open.className = 'secondary'; open.textContent = 'Mở thư mục';
     open.onclick = () => window.studio.openFolder(result.folder);
     const video = document.createElement('video'); video.className = 'result-player';
     video.controls = true; video.playsInline = true; video.preload = 'metadata'; video.src = result.playbackUrl;
     $('result').replaceChildren(heading, pathLabel, open, video);
-    $('status').textContent = 'Hoàn tất';
+    $('status').textContent = `Hoàn tất trong ${elapsedText}`;
     $('result').scrollIntoView({ behavior: 'smooth', block: 'center' });
   } catch (err) {
     const message = err.message || String(err);
@@ -815,6 +1054,64 @@ $('start').onclick = async () => {
   } finally {
     busy = false;
     $('start').disabled = false;
+    $('cancelJob').classList.add('hidden');
+    $('cancelJob').disabled = false;
     $('reviewBeforeVoice').disabled = false;
   }
 };
+
+const toggleSidebarBtn = $('toggleSidebar');
+if (toggleSidebarBtn) {
+  if (localStorage.getItem('khidot:sidebarCollapsed') === '1') document.body.classList.add('sidebar-collapsed');
+  toggleSidebarBtn.onclick = () => {
+    const collapsed = document.body.classList.toggle('sidebar-collapsed');
+    localStorage.setItem('khidot:sidebarCollapsed', collapsed ? '1' : '0');
+  };
+}
+
+async function pollSystemMetrics() {
+  if (!window.studio.getSystemMetrics) return;
+  try {
+    const m = await window.studio.getSystemMetrics();
+    $('sysCpuVal').textContent = `${m.cpuPercent}%`;
+    $('sysCpuBar').style.width = `${m.cpuPercent}%`;
+    $('sysCpuBar').className = `sys-bar-fill${m.cpuPercent >= 90 ? ' warn' : m.cpuPercent >= 75 ? ' busy' : ''}`;
+    $('sysRamVal').textContent = `${m.ramUsedGb}/${m.ramTotalGb} GB (${m.ramPercent}%)`;
+    $('sysRamBar').style.width = `${m.ramPercent}%`;
+    $('sysRamBar').className = `sys-bar-fill${m.ramPercent >= 88 ? ' warn' : m.ramPercent >= 75 ? ' busy' : ''}`;
+    const hasGpuName = Boolean(m.gpuName && m.gpuName !== 'Không rõ');
+    const hasGpuPercent = m.gpuPercent !== null && m.gpuPercent !== undefined;
+    const showGpu = hasGpuName || hasGpuPercent;
+    if ($('sysGpuWrap')) $('sysGpuWrap').classList.toggle('hidden', !showGpu);
+    if ($('topGpuWrap')) $('topGpuWrap').classList.toggle('hidden', !showGpu);
+    if ($('topGpuDivider')) $('topGpuDivider').classList.toggle('hidden', !showGpu);
+    if (showGpu) {
+      const shortGpu = (m.gpuName || '').replace(/^(NVIDIA GeForce|AMD Radeon|Intel\(R\))\s+/i, '');
+      if (hasGpuPercent) {
+        $('sysGpuVal').textContent = `${m.gpuPercent}%`;
+        $('sysGpuVal').title = m.gpuName || '';
+        $('sysGpuBarWrap').classList.remove('hidden');
+        $('sysGpuBar').style.width = `${m.gpuPercent}%`;
+        $('sysGpuBar').className = `sys-bar-fill${m.gpuPercent >= 90 ? ' warn' : m.gpuPercent >= 75 ? ' busy' : ''}`;
+        if ($('topGpuVal')) { $('topGpuVal').textContent = `${m.gpuPercent}%`; $('topGpuVal').title = m.gpuName || ''; }
+      } else {
+        $('sysGpuVal').textContent = shortGpu.length > 18 ? `${shortGpu.slice(0, 17)}…` : shortGpu;
+        $('sysGpuVal').title = m.gpuName || '';
+        $('sysGpuBarWrap').classList.add('hidden');
+        if ($('topGpuVal')) { $('topGpuVal').textContent = shortGpu.length > 16 ? `${shortGpu.slice(0, 15)}…` : shortGpu; $('topGpuVal').title = m.gpuName || ''; }
+      }
+    }
+    $('sysDiskVal').textContent = m.freeDiskGb !== null ? `${m.freeDiskGb} GB` : '—';
+    const dot = $('sysMonitorDot');
+    const dotClass = `sys-dot ${m.status || 'good'}`;
+    const dotTitle = m.status === 'warn' ? 'Tài nguyên sắp đầy' : m.status === 'busy' ? 'CPU đang tải cao' : 'Ổn định';
+    dot.className = dotClass;
+    dot.title = dotTitle;
+    if ($('topCpuVal')) $('topCpuVal').textContent = `${m.cpuPercent}%`;
+    if ($('topRamVal')) $('topRamVal').textContent = `${m.ramUsedGb}/${m.ramTotalGb} GB (${m.ramPercent}%)`;
+    if ($('topDiskVal')) $('topDiskVal').textContent = m.freeDiskGb !== null ? `${m.freeDiskGb} GB` : '—';
+    if ($('topSysDot')) { $('topSysDot').className = dotClass; $('topSysDot').title = dotTitle; }
+  } catch {}
+}
+void pollSystemMetrics();
+setInterval(() => { if (!document.hidden) void pollSystemMetrics(); }, 2000);

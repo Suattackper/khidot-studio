@@ -7,10 +7,12 @@ const asrByModel = new Map();
 let lastProgressAt = 0;
 let lastProgressPercent = '';
 
-async function loadAsr(userData, send, modelId, allowDownload) {
-  if (asrByModel.has(modelId)) return asrByModel.get(modelId);
+async function loadAsr(userData, modelDir, send, modelId, allowDownload) {
+  const cacheDir = modelDir || path.join(userData, 'models');
+  const cacheKey = `${cacheDir}::${modelId}`;
+  if (asrByModel.has(cacheKey)) return asrByModel.get(cacheKey);
   const { pipeline, env } = await import('@huggingface/transformers');
-  env.cacheDir = path.join(userData, 'models');
+  env.cacheDir = cacheDir;
   env.allowLocalModels = true;
   env.allowRemoteModels = Boolean(allowDownload);
   send({ type: 'progress', modelManager: Boolean(allowDownload), message: `${allowDownload ? 'Đang tải và kiểm tra' : 'Đang nạp'} ${modelId} cục bộ.` });
@@ -31,16 +33,16 @@ async function loadAsr(userData, send, modelId, allowDownload) {
     }
   });
   env.allowRemoteModels = false;
-  asrByModel.set(modelId, asr);
+  asrByModel.set(cacheKey, asr);
   return asr;
 }
 
 port.on('message', async event => {
-  const { id, wav, userData, modelId = 'Xenova/whisper-small', task = 'transcribe' } = event.data || {};
+  const { id, wav, userData, modelDir, modelId = 'Xenova/whisper-small', task = 'transcribe' } = event.data || {};
   const send = message => port.postMessage({ id, ...message });
   try {
     const allowDownload = task === 'download';
-    const model = await loadAsr(userData, send, modelId, allowDownload);
+    const model = await loadAsr(userData, modelDir, send, modelId, allowDownload);
     if (allowDownload) {
       send({ type: 'ready', modelId });
       return;
@@ -51,7 +53,21 @@ port.on('message', async event => {
     const headerSize = 44;
     const samples = new Float32Array((buf.length - headerSize) / 2);
     for (let i = 0; i < samples.length; i++) samples[i] = buf.readInt16LE(headerSize + i * 2) / 32768;
-    const result = await model(samples, { chunk_length_s: 30, stride_length_s: 5, return_timestamps: 'word' });
+    const preferSegmentTimestamps = /turbo/i.test(modelId);
+    let result;
+    if (preferSegmentTimestamps) {
+      result = await model(samples, { chunk_length_s: 30, stride_length_s: 5, return_timestamps: true });
+    } else {
+      try {
+        result = await model(samples, { chunk_length_s: 30, stride_length_s: 5, return_timestamps: 'word' });
+      } catch (err) {
+        if (/cross attentions|output_attentions/i.test(err?.message || String(err))) {
+          result = await model(samples, { chunk_length_s: 30, stride_length_s: 5, return_timestamps: true });
+        } else {
+          throw err;
+        }
+      }
+    }
     let chunks = result.chunks || [];
     if (!chunks.length && result.text) chunks = [{ text: result.text, timestamp: [0, 4] }];
     send({ type: 'result', chunks: chunks.map((c, i) => ({

@@ -6,7 +6,17 @@
 </head>
 <body data-theme="dark" data-accent="lime" data-density="comfortable">
   <header class="topbar">
-    <div class="brand"><div class="logo"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M9 17a8 8 0 0 1 8-8h30a8 8 0 0 1 8 8v22a8 8 0 0 1-8 8H29L16 57V47a8 8 0 0 1-7-8z" fill="currentColor"/><path d="M27 21v15l13-7.5z" fill="#c3f36b"/><path d="M16 30h2m-2 5h2m30-7v4m4-8v12" stroke="#c3f36b" stroke-width="3" stroke-linecap="round"/></svg></div><div><b>KhiDot Dub Studio</b><small>LOCAL CREATIVE STUDIO</small></div></div>
+    <div class="brand"><button type="button" id="toggleSidebar" class="ghost sidebar-toggle" title="Ẩn/hiện thanh bên" aria-label="Ẩn/hiện thanh bên">☰</button><div class="logo"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M9 17a8 8 0 0 1 8-8h30a8 8 0 0 1 8 8v22a8 8 0 0 1-8 8H29L16 57V47a8 8 0 0 1-7-8z" fill="currentColor"/><path d="M27 21v15l13-7.5z" fill="#c3f36b"/><path d="M16 30h2m-2 5h2m30-7v4m4-8v12" stroke="#c3f36b" stroke-width="3" stroke-linecap="round"/></svg></div><div><b>KhiDot Dub Studio</b><small>LOCAL CREATIVE STUDIO</small></div></div>
+    <div class="topbar-sys" id="topbarSys" title="Tình trạng máy real-time">
+      <span id="topSysDot" class="sys-dot good"></span>
+      <span>CPU <strong id="topCpuVal">—</strong></span>
+      <span class="topbar-divider"></span>
+      <span>RAM <strong id="topRamVal">—</strong></span>
+      <span id="topGpuDivider" class="topbar-divider hidden"></span>
+      <span id="topGpuWrap" class="hidden">GPU <strong id="topGpuVal">—</strong></span>
+      <span class="topbar-divider"></span>
+      <span>Ổ trống <strong id="topDiskVal">—</strong></span>
+    </div>
     <div class="topbar-meta"><span class="local-indicator"></span> Xử lý cục bộ <span class="topbar-divider"></span> <span id="globalStatus">Sẵn sàng</span></div>
   </header>
   <div class="app-shell">
@@ -16,6 +26,22 @@
       <button class="nav-item" data-view="models"><span class="nav-icon">◈</span><span><b>Model & giọng đọc</b><small>Tải trước và chọn model</small></span><span id="modelNavBadge" class="nav-badge">0/4</span></button>
       <button class="nav-item" data-view="subtitles"><span class="nav-icon">T</span><span><b>Phụ đề</b><small>Kiểu chữ và bố cục</small></span></button>
       <div class="sidebar-spacer"></div>
+      <div class="sys-monitor-card" id="sysMonitorCard" aria-live="polite">
+        <div class="sys-monitor-head"><span>Tình trạng máy</span><span id="sysMonitorDot" class="sys-dot good" title="Ổn định"></span></div>
+        <div class="sys-metric">
+          <div class="sys-metric-row"><span>CPU</span><strong id="sysCpuVal">—</strong></div>
+          <div class="sys-bar"><div id="sysCpuBar" class="sys-bar-fill"></div></div>
+        </div>
+        <div class="sys-metric">
+          <div class="sys-metric-row"><span>RAM</span><strong id="sysRamVal">—</strong></div>
+          <div class="sys-bar"><div id="sysRamBar" class="sys-bar-fill"></div></div>
+        </div>
+        <div class="sys-metric hidden" id="sysGpuWrap">
+          <div class="sys-metric-row"><span>GPU</span><strong id="sysGpuVal">—</strong></div>
+          <div class="sys-bar" id="sysGpuBarWrap"><div id="sysGpuBar" class="sys-bar-fill"></div></div>
+        </div>
+        <div class="sys-metric-row sys-disk-row"><span>Ổ đĩa trống</span><strong id="sysDiskVal">—</strong></div>
+      </div>
       <button class="nav-item" data-view="settings"><span class="nav-icon">⚙</span><span><b>Cài đặt</b><small>Giao diện và kết nối</small></span></button>
       <div class="sidebar-footer"><span class="sidebar-footer-mark"><svg viewBox="0 0 64 64" aria-hidden="true"><path d="M9 17a8 8 0 0 1 8-8h30a8 8 0 0 1 8 8v22a8 8 0 0 1-8 8H29L16 57V47a8 8 0 0 1-7-8z" fill="currentColor"/><path d="M27 21v15l13-7.5z" fill="#c3f36b"/><path d="M16 30h2m-2 5h2m30-7v4m4-8v12" stroke="#c3f36b" stroke-width="3" stroke-linecap="round"/></svg></span><span>KhiDot Dub Studio<small>Ứng dụng module</small></span></div>
     </aside>
@@ -31,10 +57,11 @@
           <div class="section-title"><span class="num">02</span><div><h2>Ngôn ngữ & giọng đọc</h2><p>Video và audio được xử lý trên máy. API chỉ dùng khi dịch văn bản.</p></div></div>
           <div class="controls">
             <label>Ngôn ngữ đích<select id="target"><option>Vietnamese</option><option>English</option><option>Japanese</option><option>Korean</option><option>French</option><option>Spanish</option><option>Chinese</option><option>German</option></select></label>
-            <label>Số người nói<select id="speakerCount"><option value="0" selected>Tự nhận diện</option><option value="2">2 người</option><option value="3">3 người</option><option value="4">4 người</option><option value="5">5 người</option><option value="6">6 người</option><option value="8">8 người</option></select></label>
+            <label>Số người nói<select id="speakerCount"><option value="1" selected>1 giọng</option><option value="0">Tự nhận diện</option></select></label>
           </div>
           <div class="workflow-tuning">
-            <label>Tốc độ giọng lồng tiếng <span id="speedValue" class="control-value">0.85×</span><input id="speechSpeed" type="range" min="0.70" max="1.20" step="0.05" value="0.85"><small>Giảm tốc độ nếu lời dịch nhanh hơn lời gốc.</small></label>
+            <label>Tốc độ giọng lồng tiếng <span id="speedValue" class="control-value">1.00×</span><input id="speechSpeed" type="range" min="0.50" max="1.50" step="0.05" value="1.00"><small>Mặc định 1.00×; giảm nếu lời dịch nhanh hơn lời gốc.</small></label>
+            <label>Tốc độ phát video xuất <span id="videoSpeedValue" class="control-value">1.00×</span><input id="videoSpeed" type="range" min="0.75" max="2.00" step="0.05" value="1.00"><small>Điều chỉnh tốc độ phát toàn bộ video thành phẩm (tối đa 2.00×).</small></label>
             <label>Nhạc nền khi có lời lồng tiếng <span id="backgroundDuringSpeechValue" class="control-value">100%</span><input id="backgroundDuringSpeech" type="range" min="35" max="100" step="1" value="100"><small>Giữ mức nhạc nền và hiệu ứng tối đa trong đoạn lồng tiếng.</small></label>
           </div>
           <div class="workflow-toolbar"><button class="text-link" data-go-view="subtitles">Mở chỉnh sửa phụ đề chi tiết ↗</button><span id="outputSummary" class="hint">Thư mục xuất được chọn trong Cài đặt</span></div>
@@ -42,16 +69,19 @@
           <div class="privacy"><span>●</span> Video, audio, nhận diện và giọng đọc ở lại trên máy. Chỉ transcript gửi lên ShopDonk để dịch.</div>
         </section>
         <section id="transcriptPanel" class="panel transcript-panel hidden">
-          <div class="section-title"><span class="num">TXT</span><div><h2>Văn bản video</h2><p id="transcriptStatus">Lời gốc và bản dịch hiển thị tại đây</p></div></div>
-          <div class="transcript-columns"><span>Thời gian / người nói</span><span>Trích xuất</span><span>Bản dịch</span></div>
-          <div id="speakerVoiceAssignments" class="speaker-voice-assignments hidden"></div>
-          <div id="transcriptRows"></div><div id="reviewFooter" class="review-footer hidden"><span>Sửa nội dung, thời gian hoặc người nói trước khi tạo giọng.</span><button id="continueReview" class="primary">Lưu chỉnh sửa và tiếp tục <span>→</span></button></div><audio id="translatedPreviewAudio" class="hidden"></audio>
+          <div class="section-title"><span class="num">TXT</span><div><h2>Văn bản video</h2><p id="transcriptStatus">Lời gốc và bản dịch hiển thị tại đây</p></div><button type="button" id="toggleTranscriptBody" class="ghost transcript-toggle-btn">Xem văn bản ▾</button></div>
+          <div id="transcriptBody" class="hidden">
+            <div class="transcript-columns"><span>Thời gian / người nói</span><span>Giọng đọc</span><span>Trích xuất</span><span>Bản dịch</span></div>
+            <div id="speakerVoiceAssignments" class="speaker-voice-assignments hidden"></div>
+            <div id="transcriptRows"></div><div id="reviewFooter" class="review-footer hidden"><span>Sửa nội dung, thời gian hoặc người nói trước khi tạo giọng.</span><button id="continueReview" class="primary">Lưu chỉnh sửa và tiếp tục <span>→</span></button></div>
+          </div>
+          <audio id="translatedPreviewAudio" class="hidden"></audio>
         </section>
         <section class="panel process">
           <div class="section-title"><span class="num">03</span><div><h2>Quy trình</h2><p id="status">Sẵn sàng</p></div><div class="estimate" id="processEstimate">Chọn video để ước tính thời gian</div></div>
           <div class="steps"><div data-stage="audio"><i>1</i><span>Tách audio</span></div><div data-stage="asr"><i>2</i><span>Nhận diện</span></div><div data-stage="translate"><i>3</i><span>Dịch transcript</span></div><div data-stage="review"><i>4</i><span>Rà soát</span></div><div data-stage="tts"><i>5</i><span>Tạo giọng</span></div><div data-stage="mux"><i>6</i><span>Xuất MP4</span></div></div>
           <div class="progress"><div id="progressBar"></div></div><div class="progress-meta"><span id="progressText">Chưa chạy</span><span id="percent">0%</span></div>
-          <div id="error" class="error hidden"></div><div id="result" class="result hidden"></div><button id="start" class="primary">Chạy toàn bộ quy trình <span>→</span></button>
+          <div id="error" class="error hidden"></div><div id="result" class="result hidden"></div><div style="display:flex;gap:10px;align-items:center"><button id="start" class="primary" style="flex:1">Chạy toàn bộ quy trình <span>→</span></button><button type="button" id="cancelJob" class="ghost hidden">Hủy tác vụ</button></div>
         </section>
         <p class="footnote">Tải model trước tại mục Model & giọng đọc. App không tự tải model khi bạn bắt đầu quy trình.</p>
       </section>
@@ -59,7 +89,7 @@
       <section class="app-view" id="view-models" data-view-panel="models">
         <div class="view-heading"><div><div class="eyebrow">LOCAL AI LIBRARY</div><h1>Model & giọng đọc</h1><p>Tải trước, chọn model nhận diện và nghe thử giọng đọc trước khi làm video.</p></div></div>
         <section id="modelSetupBanner" class="panel model-setup-banner"><div><span class="banner-icon">↓</span><div><h2>Chuẩn bị bộ model cơ bản</h2><p>Tải model nhận diện đã chọn, phân biệt người nói, tách nhạc và giọng tiếng Việt.</p></div></div><button id="downloadCoreModels" class="primary">Tải bộ cơ bản</button></section>
-        <div class="model-toolbar"><div><h2>Thư viện model</h2><p>Chọn model phù hợp với dung lượng máy và tốc độ xử lý.</p></div><button id="refreshModels" class="ghost">Làm mới trạng thái</button></div>
+        <div class="model-toolbar"><div><h2>Thư viện model</h2><p>Chọn model phù hợp với dung lượng máy và tốc độ xử lý.</p></div><div style="display:flex;gap:8px;align-items:center"><button id="importPiperVoice" class="secondary">Nhập giọng Piper (.onnx)…</button><button id="refreshModels" class="ghost">Làm mới trạng thái</button></div></div>
         <div id="modelCards" class="model-grid"><div class="panel model-loading">Đang kiểm tra model đã có trên máy…</div></div>
         <div id="modelManagerStatus" class="model-manager-status" role="status"></div>
         <section class="panel voice-preview-panel">
@@ -118,12 +148,58 @@
         </section>
         <section class="panel">
           <div class="section-title"><span class="num">04</span><div><h2>Dữ liệu ứng dụng</h2><p>Model đã tải nằm ngoài source và file EXE. Xóa thư mục này sẽ cần tải model lại.</p></div></div>
-          <div class="storage-note settings-storage">Thư mục dữ liệu <code id="appDataPath">—</code><button id="openSettingsFolder" class="text-link">Mở thư mục</button></div>
+          <div class="storage-note settings-storage">Thư mục model <code id="appDataPath">—</code><div style="display:flex;gap:10px;align-items:center"><button id="changeModelDirSettings" class="text-link">Đổi thư mục</button><button id="openSettingsFolder" class="text-link">Mở thư mục</button></div></div>
         </section>
         <div class="settings-autosave" id="settingsSaveStatus">Tùy chọn giao diện và phụ đề được lưu tự động.</div>
       </section>
     </main>
   </div>
   <dialog id="modelDetailDialog" class="model-detail-dialog"><div class="dialog-head"><div><span id="modelDetailCategory" class="eyebrow"></span><h2 id="modelDetailTitle"></h2></div><button id="closeModelDetail" class="ghost close" aria-label="Đóng">×</button></div><p id="modelDetailDescription"></p><dl><div><dt>Dung lượng</dt><dd id="modelDetailSize"></dd></div><div><dt>Ngôn ngữ</dt><dd id="modelDetailLanguages"></dd></div><div><dt>Cấu hình gợi ý</dt><dd id="modelDetailHardware"></dd></div><div><dt>Giấy phép</dt><dd id="modelDetailLicense"></dd></div></dl><a id="modelDetailLink" target="_blank" rel="noreferrer">Mở nguồn và giấy phép ↗</a></dialog>
+  <dialog id="setupWizardDialog" class="setup-wizard-dialog">
+    <div class="dialog-head">
+      <div><span class="eyebrow">THIẾT LẬP LẦN ĐẦU</span><h2>Chào mừng đến với KhiDot Dub Studio</h2></div>
+      <button id="closeSetupWizard" class="ghost close" aria-label="Đóng">×</button>
+    </div>
+    <p class="setup-intro">Ứng dụng chạy AI cục bộ trên máy của bạn. Để bắt đầu lồng tiếng video, cần tải bộ model cơ bản một lần duy nhất (chỉ tải khi bạn đồng ý).</p>
+    <div class="setup-section">
+      <div class="setup-section-title">Kiểm tra cấu hình máy</div>
+      <div id="setupSysGrid" class="setup-sys-grid">
+        <div class="setup-sys-item"><span>CPU</span><strong id="setupCpu">Đang kiểm tra…</strong></div>
+        <div class="setup-sys-item"><span>RAM</span><strong id="setupRam">Đang kiểm tra…</strong></div>
+        <div class="setup-sys-item"><span>Ổ đĩa trống</span><strong id="setupDisk">Đang kiểm tra…</strong></div>
+        <div class="setup-sys-item hidden" id="setupGpuWrap" style="grid-column:1/-1"><span>GPU</span><strong id="setupGpu">Đang kiểm tra…</strong></div>
+      </div>
+      <div id="setupWarnings" class="setup-warnings hidden"></div>
+    </div>
+    <div class="setup-section">
+      <div class="setup-section-title">Chọn bộ model cần tải</div>
+      <label class="setup-model-label">Model nhận diện giọng nói (Whisper)
+        <select id="setupAsrSelect">
+          <option value="Xenova/whisper-tiny">Whisper Tiny (~75 MB) — Nhẹ, nhanh</option>
+          <option value="Xenova/whisper-base">Whisper Base (~150 MB) — Cân bằng</option>
+          <option value="Xenova/whisper-small">Whisper Small (~500 MB) — Chất lượng tốt</option>
+        </select>
+      </label>
+      <div id="setupAsrHint" class="hint"></div>
+      <ul class="setup-checklist" id="setupChecklist">
+        <li>Nhận diện lời nói (Whisper đã chọn ở trên)</li>
+        <li>Phân biệt người nói · Pyannote + 3D-Speaker (~100 MB)</li>
+        <li>Tách giọng khỏi nhạc nền · UVR MDX-Net (~64 MB)</li>
+        <li>Giọng đọc tiếng Việt offline · VieNeu-TTS v3 Turbo (mặc định: Hải Đăng - Nam - Bắc)</li>
+      </ul>
+      <div class="setup-storage-row">
+        <div class="setup-storage-hint">Lưu tại: <code id="setupModelDir">—</code></div>
+        <button type="button" id="setupChangeDirBtn" class="secondary small">Đổi thư mục</button>
+      </div>
+    </div>
+    <div id="setupProgressWrap" class="setup-progress-wrap hidden">
+      <div class="setup-progress-track"><div id="setupProgressFill" class="setup-progress-fill"></div></div>
+      <div id="setupProgressText" class="hint">Đang chuẩn bị tải…</div>
+    </div>
+    <div class="setup-actions">
+      <button type="button" id="setupSkipBtn" class="ghost">Để sau</button>
+      <button type="button" id="setupInstallBtn" class="primary">Tải &amp; Thiết lập ngay</button>
+    </div>
+  </dialog>
   <script src="renderer.js"></script>
 </body></html>
